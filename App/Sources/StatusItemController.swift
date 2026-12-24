@@ -9,7 +9,8 @@ final class StatusItemController: NSObject {
     let menu = NSMenu()
 
     private let icon = RingIcon()
-    private var subscription: AnyCancellable?
+    private let model: AppModel
+    private var subscriptions: Set<AnyCancellable> = []
 
     private let nameRow = InfoRow(.heading)
     private let idRow = InfoRow(.detail)
@@ -19,11 +20,19 @@ final class StatusItemController: NSObject {
     private let connectionRow = InfoRow(.primary)
     private let dongleRow = InfoRow(.detail)
 
+    // Shown only while macOS refuses access to the dongle.
+    private let accessRow = NSMenuItem(title: "Allow Input Monitoring…", action: #selector(openInputMonitoring),
+                                       keyEquivalent: "")
+    private let accessNote = InfoRow(.detail)
+    private let accessSeparator = NSMenuItem.separator()
+    private let logRow = NSMenuItem(title: "Open Report Log", action: #selector(openReportLog), keyEquivalent: "")
+
     #if DEBUG
     private let demo: DemoMode
     #endif
 
     init(model: AppModel) {
+        self.model = model
         #if DEBUG
         demo = DemoMode(model: model)
         #endif
@@ -32,7 +41,12 @@ final class StatusItemController: NSObject {
         let quit = NSMenuItem(title: "Quit Periphy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.items = [nameRow, idRow, .separator(),
                       batteryRow, updatedRow, dpiRow, .separator(),
-                      connectionRow, dongleRow, .separator()]
+                      connectionRow, dongleRow, .separator(),
+                      accessRow, accessNote, accessSeparator,
+                      logRow, .separator()]
+        accessRow.target = self
+        accessNote.show("macOS needs your OK before Periphy can read the dongle.")
+        logRow.target = self
         #if DEBUG
         menu.addItem(demo.menuItem)
         menu.addItem(.separator())
@@ -41,7 +55,20 @@ final class StatusItemController: NSObject {
         statusItem.menu = menu
 
         // The published value arrives before the property changes, so use the value itself.
-        subscription = model.$status.sink { [weak self] status in self?.show(status) }
+        model.$status.sink { [weak self] status in self?.show(status) }.store(in: &subscriptions)
+        model.$accessDenied.sink { [weak self] denied in
+            guard let self else { return }
+            for row in [accessRow, accessNote, accessSeparator] { row.isHidden = !denied }
+        }.store(in: &subscriptions)
+    }
+
+    @objc private func openInputMonitoring() {
+        let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+        if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
+    }
+
+    @objc private func openReportLog() {
+        NSWorkspace.shared.open(model.log.file)
     }
 
     private func show(_ status: StatusText) {
@@ -58,5 +85,12 @@ final class StatusItemController: NSObject {
         dpiRow.show(status.dpi)
         connectionRow.show(status.connection)
         dongleRow.show(status.dongle)
+    }
+}
+
+extension StatusItemController: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        // There is no log until the first report arrives.
+        item !== logRow || FileManager.default.fileExists(atPath: model.log.file.path)
     }
 }

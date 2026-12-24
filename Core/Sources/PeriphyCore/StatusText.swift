@@ -38,7 +38,9 @@ public struct StatusText: Equatable, Sendable {
     public let connection: String
     public let dongle: String
 
-    public init(display: BatteryState.Display, device: ConnectedDevice?, donglePresent: Bool, now: Date) {
+    /// `rememberedName` is shown while a device seen before is not connected.
+    public init(display: BatteryState.Display, device: ConnectedDevice?, rememberedName: String? = nil,
+                donglePresent: Bool, now: Date) {
         if display.charging {
             icon = .charging(level: display.level)
             title = display.level.map { "\($0)%" } ?? ""
@@ -55,7 +57,7 @@ public struct StatusText: Equatable, Sendable {
             battery = "Battery: waiting for a reading"
         }
 
-        name = device?.name ?? "Mouse: not connected"
+        name = device?.name ?? rememberedName ?? "Mouse: not connected"
         id = device.map(Self.idText) ?? "ID —"
         updated = "Updated: " + (display.updatedAt.map { Self.age(of: $0, at: now) } ?? "never")
         if let value = display.dpi {

@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Kept here because `NSApplication` does not retain its delegate.
     private static let shared = AppDelegate()
 
-    private let model = AppModel()
+    private let model = AppModel.standard()
     private var statusItem: StatusItemController?
 
     static func main() {

@@ -218,6 +218,32 @@ public struct HIDMatch: Codable, Equatable, Sendable {
     }
 }
 
+public struct HIDUsage: Equatable, Sendable {
+    public let page: Int
+    public let usage: Int
+
+    public init(page: Int, usage: Int) {
+        self.page = page
+        self.usage = usage
+    }
+}
+
+/// One HID interface as macOS lists it, known without opening it.
+public struct HIDInterface: Equatable, Sendable {
+    public let vendorID: Int
+    public let productID: Int
+    public let primary: HIDUsage
+    /// Every usage the interface declares, the primary one included.
+    public let all: [HIDUsage]
+
+    public init(vendorID: Int, productID: Int, primary: HIDUsage, all: [HIDUsage]) {
+        self.vendorID = vendorID
+        self.productID = productID
+        self.primary = primary
+        self.all = all
+    }
+}
+
 /// HID interfaces Periphy must never open, whatever a profile says.
 public enum HIDPolicy {
     public static func carriesInput(usagePage: Int, usage: Int) -> Bool {
@@ -226,6 +252,17 @@ public enum HIDPolicy {
         case 7, 12: return true                            // key codes, media keys
         default: return false
         }
+    }
+
+    /// Whether the app may open an interface, checked before opening it. It must be exactly the
+    /// one the profile names, and none of its usages may carry input. Anything unclear means no.
+    public static func mayOpen(_ interface: HIDInterface, for match: HIDMatch) -> Bool {
+        guard let usagePage = match.usagePage, let usage = match.usage else { return false }
+        return interface.vendorID == match.vendorID
+            && interface.productID == match.productID
+            && interface.primary == HIDUsage(page: usagePage, usage: usage)
+            && !interface.all.isEmpty
+            && !([interface.primary] + interface.all).contains { carriesInput(usagePage: $0.page, usage: $0.usage) }
     }
 }
 

@@ -34,6 +34,7 @@ The prototype is the source of truth for behavior. If it disagrees with
 - Removing the dongle sets the connection to none and keeps the last level.
 - A charging flag other than 0 or 1 means not charging, not "full".
 - Messages sent over the USB cable are not read. The cable only means charging.
+- A cable removed while the app was closed ends charging at the next launch.
 
 - `ajazz_battery.py`: menu bar app for the mouse.
 - `periphy_prototype.py`: newer version with game controllers and the device list.
@@ -126,6 +127,14 @@ scripts/run.sh
 ```
 
 Debug builds have a Demo submenu that shows fake states without hardware.
+The build copies `profiles/` into the app.
+
+`HIDService` never opens the HID manager, only single interfaces that
+`HIDPolicy.mayOpen` allows. Opening the AJ179 vendor interface needs no Input
+Monitoring permission (macOS 26). Do not request it.
+
+Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
+one old file) and `~/Library/Application Support/Periphy/state-<profile id>.json`.
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
 

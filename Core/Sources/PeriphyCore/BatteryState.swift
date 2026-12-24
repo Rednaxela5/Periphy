@@ -9,7 +9,8 @@ public struct BatteryState: Equatable, Sendable {
         /// A parsed message from the receiver.
         case message(DeviceEvent)
         case receiverPresent(Bool)
-        /// The device itself appeared on, or left, a USB cable.
+        /// The device itself appeared on, or left, a USB cable. Send it once at launch too,
+        /// so a cable removed while the app was closed is noticed.
         case wiredPresent(Bool)
         /// A Bluetooth reading, or nil when the device leaves Bluetooth.
         case bluetoothLevel(Int?)
@@ -42,6 +43,7 @@ public struct BatteryState: Equatable, Sendable {
     public struct Saved: Codable, Equatable, Sendable {
         var level: Int?
         var charging = false
+        var onCable = false
         var chargeStart: Date?
         var reminded = false
         var warnedLow = false
@@ -129,8 +131,9 @@ public struct BatteryState: Equatable, Sendable {
             return []
 
         case .wiredPresent(let present):
-            guard present != wired else { return [] }
+            guard present != wired || (saved.onCable && !present) else { return [] }
             wired = present
+            saved.onCable = present
             if present {
                 startCharging(at: now)
             } else {

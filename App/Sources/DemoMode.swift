@@ -94,8 +94,14 @@ final class DemoMode: NSObject {
 
     func show(_ state: DemoState?) {
         current = state
-        model.show(state?.batteryState(at: Date()) ?? BatteryState(), device: state?.device,
-                   donglePresent: state != nil && state != .bluetooth)
+        if let state {
+            let display = state.batteryState(at: Date()).display
+            model.demo = { now in
+                StatusText(display: display, device: state.device, donglePresent: state != .bluetooth, now: now)
+            }
+        } else {
+            model.demo = nil
+        }
         for (rowState, row) in stateRows { row.state = rowState == state ? .on : .off }
     }
 
