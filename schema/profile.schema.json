@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Periphy device profile, version 1",
+  "description": "One supported device. Profiles are data only, never code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "name", "brand", "type", "status", "access", "connections"],
+  "properties": {
+    "schema": { "const": 1 },
+    "id": {
+      "description": "Lowercase words joined by hyphens. Must equal the file name without .json.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": { "$ref": "#/$defs/text" },
+    "brand": { "$ref": "#/$defs/text" },
+    "type": { "enum": ["mouse", "keyboard", "headset", "controller"] },
+    "status": { "enum": ["maintainer-tested", "community-tested", "untested"] },
+    "access": {
+      "description": "read-only: the device sends its battery on its own. sends-requests: the app would have to ask; not supported by the app in version 1.",
+      "enum": ["read-only", "sends-requests"]
+    },
+    "connections": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "receiver": { "$ref": "#/$defs/receiver" },
+        "usb": { "$ref": "#/$defs/usb" },
+        "bluetooth": { "$ref": "#/$defs/bluetooth" }
+      }
+    },
+    "chargeReminderHours": { "type": "number", "exclusiveMinimum": 0, "maximum": 24 },
+    "samples": { "type": "array", "items": { "$ref": "#/$defs/sample" } }
+  },
+  "if": {
+    "properties": { "connections": { "type": "object", "required": ["receiver"] } },
+    "required": ["connections"]
+  },
+  "then": {
+    "required": ["samples"],
+    "properties": { "samples": { "minItems": 1 } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "hexID": { "type": "string", "pattern": "^0x[0-9A-F]{4}$" },
+    "byteIndex": {
+      "description": "Position in the message, starting at 0.",
+      "type": "integer", "minimum": 0, "maximum": 63
+    },
+    "byteValue": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "usageNumber": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "hidMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vid", "pid"],
+      "properties": {
+        "vid": { "$ref": "#/$defs/hexID" },
+        "pid": { "$ref": "#/$defs/hexID" },
+        "product": { "$ref": "#/$defs/text" },
+        "usagePage": { "$ref": "#/$defs/usageNumber" },
+        "usage": { "$ref": "#/$defs/usageNumber" }
+      },
+      "dependentRequired": { "usagePage": ["usage"], "usage": ["usagePage"] },
+      "not": {
+        "description": "Interfaces that carry input: pointer, mouse, joystick, gamepad, keyboard, keypad (page 1), key codes (page 7) and media keys (page 12).",
+        "anyOf": [
+          {
+            "required": ["usagePage", "usage"],
+            "properties": { "usagePage": { "const": 1 }, "usage": { "enum": [1, 2, 4, 5, 6, 7] } }
+          },
+          {
+            "required": ["usagePage"],
+            "properties": { "usagePage": { "enum": [7, 12] } }
+          }
+        ]
+      }
+    },
+    "receiver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "messages"],
+      "properties": {
+        "match": {
+          "allOf": [{ "$ref": "#/$defs/hidMatch" }],
+          "required": ["usagePage", "usage"]
+        },
+        "messages": {
+          "description": "The first rule whose \"when\" fits a message is used.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "oneOf": [{ "$ref": "#/$defs/batteryMessage" }, { "$ref": "#/$defs/dpiMessage" }] }
+        },
+        "quirks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["chargingReportsFull", "ignoreFirstFullAfterUnplug", "offlineRepeatsLastValues"] }
+        }
+      }
+    },
+    "usb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "whenPresent"],
+      "properties": {
+        "match": { "$ref": "#/$defs/hidMatch" },
+        "whenPresent": { "const": "charging" }
+      }
+    },
+    "bluetooth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "battery"],
+      "properties": {
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nameContains"],
+          "properties": { "nameContains": { "type": "string", "minLength": 3 } }
+        },
+        "battery": {
+          "description": "standard: battery service 0x180F, level characteristic 0x2A19.",
+          "const": "standard"
+        }
+      }
+    },
+    "when": {
+      "description": "Byte position to required value. All must fit.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^([0-9]|[1-5][0-9]|6[0-3])$": { "type": "string", "pattern": "^0x[0-9A-F]{2}$" }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["byte", "equals"],
+      "properties": {
+        "byte": { "$ref": "#/$defs/byteIndex" },
+        "equals": { "$ref": "#/$defs/byteValue" }
+      }
+    },
+    "number": {
+      "description": "(byte >> shiftRight) * multiply + add",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["byte"],
+      "properties": {
+        "byte": { "$ref": "#/$defs/byteIndex" },
+        "shiftRight": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "multiply": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "add": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      }
+    },
+    "batteryMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "when", "battery"],
+      "properties": {
+        "kind": { "const": "battery" },
+        "when": { "$ref": "#/$defs/when" },
+        "online": { "$ref": "#/$defs/flag" },
+        "charging": { "$ref": "#/$defs/flag" },
+        "battery": {
+          "oneOf": [
+            { "$ref": "#/$defs/percentFormat" },
+            { "$ref": "#/$defs/voltageFormat" },
+            { "$ref": "#/$defs/stepsFormat" },
+            { "$ref": "#/$defs/lookupFormat" }
+          ]
+        }
+      }
+    },
+    "dpiMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "when", "dpi"],
+      "properties": {
+        "kind": { "const": "dpi" },
+        "when": { "$ref": "#/$defs/when" },
+        "dpi": { "$ref": "#/$defs/number" },
+        "stage": { "$ref": "#/$defs/number" }
+      }
+    },
+    "percentFormat": {
+      "description": "The byte holds 0 to 100.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "byte"],
+      "properties": {
+        "format": { "const": "percent" },
+        "byte": { "$ref": "#/$defs/byteIndex" }
+      }
+    },
+    "voltageFormat": {
+      "description": "Two bytes hold millivolts. The curve is a list of [mV, percent] points with rising mV and percent that never falls; values between points are interpolated, values outside use the nearest end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "bytes", "endian", "curve"],
+      "properties": {
+        "format": { "const": "voltage" },
+        "bytes": {
+          "description": "Two positions in message order. With endian little the first is the low byte, with big it is the high byte.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/byteIndex" },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "endian": { "enum": ["little", "big"] },
+        "curve": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "integer", "minimum": 0, "maximum": 65535 },
+              { "$ref": "#/$defs/percent" }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "stepsFormat": {
+      "description": "The byte holds a number of bars out of max.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "byte", "max"],
+      "properties": {
+        "format": { "const": "steps" },
+        "byte": { "$ref": "#/$defs/byteIndex" },
+        "max": { "type": "integer", "minimum": 1, "maximum": 255 }
+      }
+    },
+    "lookupFormat": {
+      "description": "The byte holds a code. The map gives the percent for each code.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "byte", "map"],
+      "properties": {
+        "format": { "const": "lookup" },
+        "byte": { "$ref": "#/$defs/byteIndex" },
+        "map": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": { "^0x[0-9A-F]{2}$": { "$ref": "#/$defs/percent" } }
+        }
+      }
+    },
+    "sample": {
+      "description": "A real message and what the parser must return for it. Quirks are not applied here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection", "bytes", "expect"],
+      "properties": {
+        "connection": { "const": "receiver" },
+        "bytes": { "type": "string", "pattern": "^[0-9A-Fa-f]{2}( [0-9A-Fa-f]{2}){0,63}$" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "battery": {
+              "description": "null means the message holds no usable level.",
+              "type": ["integer", "null"], "minimum": 0, "maximum": 100
+            },
+            "charging": { "type": "boolean" },
+            "online": { "type": "boolean" },
+            "dpi": { "type": "integer", "minimum": 0 },
+            "stage": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

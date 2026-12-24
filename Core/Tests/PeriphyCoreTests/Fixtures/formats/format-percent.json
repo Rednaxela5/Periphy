@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "format-percent",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x1234",
+        "pid": "0x0001",
+        "usagePage": 65280,
+        "usage": 1
+      },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xB0"
+          },
+          "battery": {
+            "format": "percent",
+            "byte": 1
+          }
+        }
+      ]
+    }
+  },
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "b0 00",
+      "expect": {
+        "battery": 0,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 64",
+      "expect": {
+        "battery": 100,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 65",
+      "expect": {
+        "battery": null,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 ff",
+      "expect": {
+        "battery": null,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}

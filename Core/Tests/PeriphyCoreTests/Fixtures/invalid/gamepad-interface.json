@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "gamepad-interface",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x249A",
+        "pid": "0x5C2F",
+        "product": "Wireless-Receiver",
+        "usagePage": 1,
+        "usage": 5
+      },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xC0"
+          },
+          "online": {
+            "byte": 1,
+            "equals": 1
+          },
+          "battery": {
+            "format": "percent",
+            "byte": 2
+          },
+          "charging": {
+            "byte": 3,
+            "equals": 1
+          }
+        },
+        {
+          "kind": "dpi",
+          "when": {
+            "0": "0xC2"
+          },
+          "dpi": {
+            "byte": 2,
+            "multiply": 50
+          },
+          "stage": {
+            "byte": 1,
+            "shiftRight": 4,
+            "add": 1
+          }
+        }
+      ],
+      "quirks": [
+        "chargingReportsFull",
+        "ignoreFirstFullAfterUnplug",
+        "offlineRepeatsLastValues"
+      ]
+    },
+    "usb": {
+      "match": {
+        "vid": "0x248A",
+        "pid": "0x5D2E",
+        "product": "AJAZZ AJ179 V2 MAX"
+      },
+      "whenPresent": "charging"
+    },
+    "bluetooth": {
+      "match": {
+        "nameContains": "AJ179"
+      },
+      "battery": "standard"
+    }
+  },
+  "chargeReminderHours": 2,
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "c0 01 3d 00",
+      "expect": {
+        "battery": 61,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}

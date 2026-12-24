@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "id": "format-voltage-big",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x1234",
+        "pid": "0x0001",
+        "usagePage": 65280,
+        "usage": 1
+      },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xB0"
+          },
+          "battery": {
+            "format": "voltage",
+            "bytes": [
+              1,
+              2
+            ],
+            "endian": "big",
+            "curve": [
+              [
+                3300,
+                0
+              ],
+              [
+                3700,
+                50
+              ],
+              [
+                4150,
+                100
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "b0 00 00",
+      "expect": {
+        "battery": 0,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0c e4",
+      "expect": {
+        "battery": 0,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0c e7",
+      "expect": {
+        "battery": 0,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0c e8",
+      "expect": {
+        "battery": 1,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0d ac",
+      "expect": {
+        "battery": 25,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0e 74",
+      "expect": {
+        "battery": 50,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 0f 55",
+      "expect": {
+        "battery": 75,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 10 36",
+      "expect": {
+        "battery": 100,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 13 88",
+      "expect": {
+        "battery": 100,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 ff ff",
+      "expect": {
+        "battery": 100,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}

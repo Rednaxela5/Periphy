@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "id": "format-lookup",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x1234",
+        "pid": "0x0001",
+        "usagePage": 65280,
+        "usage": 1
+      },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xB0"
+          },
+          "battery": {
+            "format": "lookup",
+            "byte": 1,
+            "map": {
+              "0x00": 0,
+              "0x02": 50,
+              "0xFF": 100
+            }
+          }
+        }
+      ]
+    }
+  },
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "b0 00",
+      "expect": {
+        "battery": 0,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 02",
+      "expect": {
+        "battery": 50,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 ff",
+      "expect": {
+        "battery": 100,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 01",
+      "expect": {
+        "battery": null,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}

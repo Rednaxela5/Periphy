@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ajazz-aj179-v2-max",
+  "name": "AJAZZ AJ179 V2 MAX",
+  "brand": "AJAZZ",
+  "type": "mouse",
+  "status": "maintainer-tested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": { "vid": "0x249A", "pid": "0x5C2F", "product": "Wireless-Receiver", "usagePage": 1, "usage": 0 },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": { "0": "0xC0" },
+          "online": { "byte": 1, "equals": 1 },
+          "battery": { "format": "percent", "byte": 2 },
+          "charging": { "byte": 3, "equals": 1 }
+        },
+        {
+          "kind": "dpi",
+          "when": { "0": "0xC2" },
+          "dpi": { "byte": 2, "multiply": 50 },
+          "stage": { "byte": 1, "shiftRight": 4, "add": 1 }
+        }
+      ],
+      "quirks": ["chargingReportsFull", "ignoreFirstFullAfterUnplug", "offlineRepeatsLastValues"]
+    },
+    "usb": {
+      "match": { "vid": "0x248A", "pid": "0x5D2E", "product": "AJAZZ AJ179 V2 MAX" },
+      "whenPresent": "charging"
+    },
+    "bluetooth": {
+      "match": { "nameContains": "AJ179" },
+      "battery": "standard"
+    }
+  },
+  "chargeReminderHours": 2,
+  "samples": [
+    { "connection": "receiver", "bytes": "c0 01 3d 00", "expect": { "battery": 61, "charging": false, "online": true } },
+    { "connection": "receiver", "bytes": "c0 01 4f 00", "expect": { "battery": 79, "charging": false, "online": true } },
+    { "connection": "receiver", "bytes": "c0 01 64 01", "expect": { "battery": 100, "charging": true, "online": true }, "note": "Charging. The 100% is fake." },
+    { "connection": "receiver", "bytes": "c0 00 4a 00", "expect": { "battery": 74, "charging": false, "online": false }, "note": "Mouse asleep, last value repeated." },
+    { "connection": "receiver", "bytes": "c0 01 64 00", "expect": { "battery": 100, "charging": false, "online": true }, "note": "Leftover 100% right after unplugging. The app ignores it once." },
+    { "connection": "receiver", "bytes": "c2 26 18", "expect": { "dpi": 1200, "stage": 3 } },
+    { "connection": "receiver", "bytes": "c2 06 08", "expect": { "dpi": 400, "stage": 1 } }
+  ]
+}

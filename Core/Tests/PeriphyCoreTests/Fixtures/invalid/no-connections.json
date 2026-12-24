@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "no-connections",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {},
+  "chargeReminderHours": 2,
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "c0 01 3d 00",
+      "expect": {
+        "battery": 61,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}

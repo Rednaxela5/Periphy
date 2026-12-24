@@ -27,7 +27,12 @@ Logic that can be tested without a device belongs in `Core/`, not `App/`.
 ## Prototype
 
 The prototype is the source of truth for behavior. If it disagrees with
-`docs/PROJECT_FACTS.md`, stop and ask.
+`docs/PROJECT_FACTS.md`, stop and ask. Agreed differences in `BatteryState`:
+
+- Every Bluetooth reading refreshes the update time, even if the level is the same.
+- Removing the dongle sets the connection to none and keeps the last level.
+- A charging flag other than 0 or 1 means not charging, not "full".
+- Messages sent over the USB cable are not read. The cable only means charging.
 
 - `ajazz_battery.py`: menu bar app for the mouse.
 - `periphy_prototype.py`: newer version with game controllers and the device list.
@@ -96,11 +101,22 @@ See `docs/PROJECT_FACTS.md` for the detection rules.
 
 ## Build and test
 
-Core (once it has targets and tests):
+Core (XCTest needs Xcode's tools, the Command Line Tools do not include it):
 
 ```bash
-cd Core && swift test
+cd Core && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
+
+Profiles (first time: `python3 -m venv .venv`, then
+`.venv/bin/pip install -r tools/requirements.txt`):
+
+```bash
+.venv/bin/python tools/check_profiles.py
+```
+
+The format rules live in three places that must stay in step: the schema, the
+Swift models and `tools/check_profiles.py`. The shared files in
+`Core/Tests/PeriphyCoreTests/Fixtures/` test all of them.
 
 App (once `App/project.yml` exists):
 
@@ -109,8 +125,7 @@ cd App && xcodegen generate
 xcodebuild -project Periphy.xcodeproj -scheme Periphy build
 ```
 
-If `xcodebuild` or `swift test` fails because the Command Line Tools are selected,
-prefix the command with
+If `xcodebuild` fails because the Command Line Tools are selected, prefix it with
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.

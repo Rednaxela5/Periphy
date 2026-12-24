@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "format-steps-rounding",
+  "name": "Test Mouse",
+  "brand": "Test",
+  "type": "mouse",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x1234",
+        "pid": "0x0001",
+        "usagePage": 65280,
+        "usage": 1
+      },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xB0"
+          },
+          "battery": {
+            "format": "steps",
+            "byte": 1,
+            "max": 8
+          }
+        }
+      ]
+    }
+  },
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "b0 01",
+      "expect": {
+        "battery": 13,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 03",
+      "expect": {
+        "battery": 38,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 05",
+      "expect": {
+        "battery": 63,
+        "charging": false,
+        "online": true
+      }
+    },
+    {
+      "connection": "receiver",
+      "bytes": "b0 07",
+      "expect": {
+        "battery": 88,
+        "charging": false,
+        "online": true
+      }
+    }
+  ]
+}
