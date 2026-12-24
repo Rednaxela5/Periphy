@@ -1,0 +1,31 @@
+# Run scripts/run.sh to generate App/Periphy.xcodeproj, build and open the app.
+name: Periphy
+options:
+  deploymentTarget:
+    macOS: "13.0"
+packages:
+  PeriphyCore:
+    path: ../Core
+targets:
+  Periphy:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    dependencies:
+      - package: PeriphyCore
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.rednaxela5.periphy
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Periphy reads the battery level of your Bluetooth devices.
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright 2026 Periphy contributors. MIT License.
+        # Distributed outside the App Store, signed ad hoc by the scripts.
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_DEBUG_DYLIB: NO

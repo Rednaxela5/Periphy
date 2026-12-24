@@ -30,6 +30,8 @@ public struct BatteryState: Equatable, Sendable {
         /// Nil when there is no level to show, including while charging with a fake level.
         public let level: Int?
         public let charging: Bool
+        /// When charging started, or nil when not charging.
+        public let chargingSince: Date?
         public let connection: Connection
         public let updatedAt: Date?
         public let dpi: Int?
@@ -90,7 +92,8 @@ public struct BatteryState: Equatable, Sendable {
         } else {
             level = saved.level
         }
-        return Display(level: level, charging: charging, connection: connection,
+        return Display(level: level, charging: charging,
+                       chargingSince: charging ? saved.chargeStart : nil, connection: connection,
                        updatedAt: saved.updatedAt, dpi: saved.dpi, stage: saved.stage)
     }
 

@@ -18,6 +18,7 @@ logic. It holds the confirmed IDs, message formats, quirks and decisions.
 | `profiles/` | One JSON file per supported device, named after its `id`. |
 | `schema/` | JSON Schema for profiles. |
 | `tools/` | Small scripts: profile checker, listener. |
+| `scripts/` | Build scripts: `run.sh` builds, signs and opens the app. |
 | `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`. |
 | `reference/python/` | Working Python prototype. Do not modify. |
 | `.github/` | Workflows and issue templates (later). |
@@ -118,15 +119,13 @@ The format rules live in three places that must stay in step: the schema, the
 Swift models and `tools/check_profiles.py`. The shared files in
 `Core/Tests/PeriphyCoreTests/Fixtures/` test all of them.
 
-App (once `App/project.yml` exists):
+App (generates the project, builds Debug, signs, replaces the running copy):
 
 ```bash
-cd App && xcodegen generate
-xcodebuild -project Periphy.xcodeproj -scheme Periphy build
+scripts/run.sh
 ```
 
-If `xcodebuild` fails because the Command Line Tools are selected, prefix it with
-`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+Debug builds have a Demo submenu that shows fake states without hardware.
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
 
