@@ -1,0 +1,125 @@
+# Periphy
+
+Periphy (puh-RIF-ee) is a free, open-source macOS menu bar app that shows the
+battery level of wireless peripherals: mice first, then keyboards, headsets and
+game controllers. Bluetooth devices that offer the standard battery service work
+without setup. 2.4GHz dongles work through community device profiles (JSON).
+Native Swift, macOS 13 or later, MIT license.
+
+Read `docs/PROJECT_FACTS.md` before working on devices, profiles or battery
+logic. It holds the confirmed IDs, message formats, quirks and decisions.
+
+## Layout
+
+| Path | What goes there |
+|---|---|
+| `Core/` | Swift package `PeriphyCore`: profile models, message parsing, device matching, battery state logic. Pure Swift, no AppKit, no device access. |
+| `App/` | The menu bar app: UI, HID, Bluetooth and GameController access. Built with XcodeGen from `App/project.yml`. |
+| `profiles/` | One JSON file per supported device, named after its `id`. |
+| `schema/` | JSON Schema for profiles. |
+| `tools/` | Small scripts: profile checker, listener. |
+| `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`. |
+| `reference/python/` | Working Python prototype. Do not modify. |
+| `.github/` | Workflows and issue templates (later). |
+
+Logic that can be tested without a device belongs in `Core/`, not `App/`.
+
+## Prototype
+
+The prototype is the source of truth for behavior. If it disagrees with
+`docs/PROJECT_FACTS.md`, stop and ask.
+
+- `ajazz_battery.py`: menu bar app for the mouse.
+- `periphy_prototype.py`: newer version with game controllers and the device list.
+- `ajazz_listen.py`: read-only listener for the dongle.
+- `ajazz_bt_test.py`: reads the Bluetooth battery.
+- `periphy_probe.py`: lists devices and records reports, read-only.
+- `periphy_switch_battery_test.py`: SENDS requests to a controller dongle.
+  Research only. Never port it into the app or `tools/`.
+
+## Hard rules
+
+1. Version 1 only listens. Never send commands to a device: no HID output
+   reports and no feature reports. Standard Bluetooth battery reads and
+   notification subscriptions are allowed.
+2. Never open a device's keyboard or mouse HID interfaces. They carry keystrokes
+   and movement. Open only the vendor interface (usage page 1, usage 0 for the
+   AJ179 dongle). Check usage page and usage before opening, not after.
+3. Never open game controller HID interfaces. Read controller battery only
+   through Apple's GameController framework. Counting USB gamepads without
+   opening them is allowed.
+4. Profiles are data only, never executable code. No scripts or expressions.
+5. Record or log only vendor interface reports.
+6. macOS 13 or later. Do not use newer APIs without an availability check.
+7. No emoji in the UI. Use SF Symbols.
+8. The menu bar icon is a template image, so it follows light and dark mode.
+9. Never copy code from GPL projects. Ported MIT code needs its copyright notice
+   in `THIRD_PARTY_NOTICES`.
+
+## AJAZZ AJ179 V2 MAX
+
+Short form. Details and real samples are in `docs/PROJECT_FACTS.md`.
+
+| Connection | VID | PID | Name |
+|---|---|---|---|
+| 2.4GHz dongle | 0x249A | 0x5C2F | Wireless-Receiver |
+| Wired (USB-C) | 0x248A | 0x5D2E | AJAZZ AJ179 V2 MAX |
+| Bluetooth LE | 0x17EF | 0x61DC | AJ179 V2 MAX |
+
+Dongle vendor interface: usage page 1, usage 0, 32-byte reports, no report ID.
+Bluetooth: battery service 0x180F, level characteristic 0x2A19.
+
+Messages (the dongle sends them on its own):
+
+- `c0 <link> <pct> <flag>`: battery. link 1 = on the wireless link, 0 = asleep or
+  wired. pct = 0 to 100. flag 1 = charging, 0 = not charging.
+- `c2 <stage> <dpi/50>`: DPI change. DPI = byte 2 x 50. Stage = (byte 1 >> 4) + 1.
+
+Quirks:
+
+- While charging, the dongle reports a fake 100%. Show a solid ring with a bolt
+  and no number.
+- The first report after unplugging can still say 100%. Ignore it once.
+- With link 0, the message repeats old values. Do not treat it as a new reading.
+- The dongle never signals "full". Remind the user after a set charge time
+  (default 2 hours, a guess).
+- The 2.4GHz level arrives only on events such as wake, plug and unplug. Show its
+  age in the menu.
+- Wired mode is detected by the wired device appearing on USB. No battery message
+  arrives over the cable.
+
+## Game controllers
+
+2.4GHz controller dongles report a fake "100%, charging". Show "battery not
+reported over the receiver", never that value. Bluetooth gives the real level.
+See `docs/PROJECT_FACTS.md` for the detection rules.
+
+## Build and test
+
+Core (once it has targets and tests):
+
+```bash
+cd Core && swift test
+```
+
+App (once `App/project.yml` exists):
+
+```bash
+cd App && xcodegen generate
+xcodebuild -project Periphy.xcodeproj -scheme Periphy build
+```
+
+If `xcodebuild` or `swift test` fails because the Command Line Tools are selected,
+prefix the command with
+`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+
+`App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
+
+## Workflow
+
+- Show a plan and wait for an OK before large changes.
+- Keep changes inside the current batch. Mention other ideas, do not build them.
+- Run the tests before saying a task is done. Report failures as they are.
+- Test parsing and quirks with the real samples in `docs/PROJECT_FACTS.md`.
+- Mark guesses as guesses. Do not present unconfirmed device behavior as fact.
+- Never commit secrets, personal device logs or serial numbers.

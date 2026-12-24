@@ -1,0 +1,152 @@
+# Project facts and decisions
+
+Everything below was confirmed on a MacBook Air M3 with the AJAZZ AJ179 V2 MAX, except where marked as a guess.
+
+## What the app is
+
+Periphy (pronounced puh-RIF-ee, rhymes with “spiffy”) is a free, open-source macOS menu bar app that shows the battery of wireless peripherals: mice first, then keyboards, headsets and game controllers. The name stays neutral so it fits every kind of device. Bluetooth works for most mice without setup. 2.4GHz dongles work through community device profiles. It only listens to devices and never sends them commands in version 1.
+
+## AJ179 V2 MAX device IDs
+
+| Connection | Name macOS shows | Vendor ID | Product ID | Notes |
+|---|---|---|---|---|
+| 2.4GHz dongle | Wireless-Receiver | 0x249A | 0x5C2F | Vendor interface: usage page 1, usage 0, 32-byte input and output reports, no report ID |
+| Wired (USB-C to Mac) | AJAZZ AJ179 V2 MAX | 0x248A | 0x5D2E | Same vendor interface layout; plugging into a Mac switches the mouse to wired mode |
+| Bluetooth (LE) | AJ179 V2 MAX | 0x17EF | 0x61DC | Standard battery service 0x180F, level characteristic 0x2A19, notifies about every 3 s |
+
+The dongle also exposes a mouse interface (usage 1/2, 7-byte reports) and a keyboard interface (usage 1/6). The app must never open those, because they carry movement and keystrokes.
+
+## 2.4GHz message format (vendor interface)
+
+The dongle sends these on its own; the app never has to ask.
+
+| Bytes | Meaning |
+|---|---|
+| `c0 <link> <pct> <flag>` | Battery status. link: 1 = mouse on the wireless link, 0 = asleep or switched to wired (last values repeated). pct: 0 to 100. flag: 1 = charging, 0 = not charging |
+| `c2 <stage> <dpi/50> ...` | DPI change. DPI = byte 2 × 50. Stage = (byte 1 >> 4) + 1 |
+
+Real samples from the logs:
+
+| Message | Meaning |
+|---|---|
+| `c0 01 3d 00` | 61%, not charging |
+| `c0 01 4f 00` | 79%, not charging |
+| `c0 01 64 01` | Charging (the 100% is fake) |
+| `c0 00 4a 00` | Mouse asleep, last value 74% repeated |
+| `c0 01 64 00` right after unplugging | Leftover 100%, ignore once |
+| `c2 26 18 ...` | DPI 1200, stage 3 |
+| `c2 06 08 ...` | DPI 400, stage 1 |
+
+Over the cable, the mouse sent only c2 messages, ending in 02 01 instead of 01 00. Guess: byte 6 = mode (1 = 2.4GHz, 2 = wired), byte 7 = charging. No battery message arrives over the cable.
+
+## Quirks the app must handle
+
+- While charging, the dongle reports a fixed 100%. Show a solid ring with a bolt and no number.
+- The first report after unplugging can still say 100%. Ignore it once and wait for the next reading.
+- The mouse never signals “full” over the dongle. Remind the user after a set charge time (default 2 hours, a guess).
+- The 2.4GHz level only arrives on events such as wake, plug and unplug. Show its age in the menu.
+- In wired mode the mouse leaves the wireless link. Detect wired mode by the wired device appearing on USB.
+
+## Game controllers (GameSir Nova Lite and Nova 2 Lite)
+
+Tested with three Nova Lite and one Nova 2 Lite. Bluetooth gives a real battery level through Apple’s GameController framework; the 2.4GHz dongles never pass the real level, so the app shows them as “battery not reported”.
+
+| Controller and connection | How macOS sees it | IDs | Battery |
+|---|---|---|---|
+| Nova Lite on its dongle, Switch mode | “Pro Controller”, maker Zikway; interfaces: joystick (1/4), button page 0x09, vendor page 0xFF7A | 057E:2009 | Not available. Report 0x30 byte 2 is always 91 (“full, charging”). The standard voltage request (subcommand 0x50) answers a plain ACK 80 with voltage 0. Device info: firmware 3.72, “Pro Controller” |
+| Nova 2 Lite on its dongle, PlayStation mode | “Wireless Controller”, maker Sony; gamepad (1/5) | 054C:09CC | Not available. Report 0x01 byte 30 is always 1b (“cable connected, full”) |
+| Nova Lite over Bluetooth | A DualShock 4 in GameController, named after the controller (“Gamesir Nova Lite Pink”) | none over USB | Real: GameController battery level and state (75%, on battery) |
+
+Rules the app must follow for controllers:
+
+- Read battery only through the GameController framework (GCController.battery: level and state). Do not open controller HID interfaces to read input.
+- macOS reports a dongle controller as “100%, charging” because the dongle is on USB. A GameController entry at 100% and charging or full, whose type matches a USB gamepad that is present, is a receiver: show “battery not reported over the receiver”.
+- Name receiver entries by the USB product name (“Pro Controller”, “Wireless Controller”). macOS may borrow a paired Bluetooth controller’s name for them.
+- GameController listed only one of three identical Pro Controller dongles. Count USB gamepad collections (usage 1/4 or 1/5) per vendor and product ID, without opening them, and add an entry for every dongle macOS missed.
+- Plugging a controller’s cable into the Mac switches it to wired mode and the dongle drops it. Charge from a wall charger when testing.
+- Possible later: GameSir’s own protocol on the 0xFF7A vendor interface, if GameSir’s Windows app shows battery over the dongle. It would need a USB capture and profile format version 2, because it means sending requests.
+
+## Device profile format (version 1 draft)
+
+Each supported device is one JSON file in profiles/. Profiles are data only, never code. Every connection is optional, so a profile lists only the modes a mouse has.
+
+```json
+{
+  "schema": 1,
+  "id": "ajazz-aj179-v2-max",
+  "name": "AJAZZ AJ179 V2 MAX",
+  "brand": "AJAZZ",
+  "type": "mouse",
+  "status": "maintainer-tested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": { "vid": "0x249A", "pid": "0x5C2F", "product": "Wireless-Receiver", "usagePage": 1, "usage": 0 },
+      "messages": [
+        {
+          "kind": "battery",
+          "when": { "0": "0xC0" },
+          "online": { "byte": 1, "equals": 1 },
+          "battery": { "format": "percent", "byte": 2 },
+          "charging": { "byte": 3, "equals": 1 }
+        },
+        {
+          "kind": "dpi",
+          "when": { "0": "0xC2" },
+          "dpi": { "byte": 2, "multiply": 50 },
+          "stage": { "byte": 1, "shiftRight": 4, "add": 1 }
+        }
+      ],
+      "quirks": ["chargingReportsFull", "ignoreFirstFullAfterUnplug", "offlineRepeatsLastValues"]
+    },
+    "usb": {
+      "match": { "vid": "0x248A", "pid": "0x5D2E", "product": "AJAZZ AJ179 V2 MAX" },
+      "whenPresent": "charging"
+    },
+    "bluetooth": {
+      "match": { "nameContains": "AJ179" },
+      "battery": "standard"
+    }
+  },
+  "chargeReminderHours": 2,
+  "samples": [
+    { "connection": "receiver", "bytes": "c0 01 4f 00", "expect": { "battery": 79, "charging": false, "online": true } },
+    { "connection": "receiver", "bytes": "c0 01 64 01", "expect": { "charging": true } },
+    { "connection": "receiver", "bytes": "c2 26 18 00", "expect": { "dpi": 1200, "stage": 3 } }
+  ]
+}
+```
+
+Battery formats cover most mice:
+
+| Format | Fields | Example |
+|---|---|---|
+| percent | byte | Byte 2 holds 0 to 100 (AJ179) |
+| voltage | bytes [low, high], endian, curve of [mV, %] points | 3300 mV = 0%, 3700 mV = 50%, 4150 mV = 100% |
+| steps | byte, max | 3 of 4 bars = 75% |
+| lookup | byte, map of code to % | Code 2 = 50% |
+
+Matching rules:
+
+1. Find profiles whose connection match fits the device’s vendor ID, product ID and usage.
+2. Narrow by product name (USB) or Bluetooth name.
+3. One profile left: use it. More than one: ask the user once (“Which mouse is this?”) and remember the answer for that device.
+
+## Decisions
+
+- Native Swift app, macOS 13 or later, menu bar only (no Dock icon).
+- Menu bar icon: a circular battery ring with an SF Symbol inside (mouse, or a bolt while charging), drawn as a template image. No emoji. The center symbol matches the device type: computermouse.fill, keyboard.fill, headphones or gamecontroller.fill.
+- The menu lists every device (mice, game controllers, other Bluetooth devices) as a row with its own ring, its name and battery, and a submenu of details (ID, battery, last update, DPI, connection). The menu bar icon shows the device with the lowest real battery.
+- Bluetooth battery works without a profile; 2.4GHz needs a profile; wired shows charging. Game controllers use Apple’s GameController framework.
+- Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
+- Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.
+- A GitHub Action checks submissions and opens pull requests that credit the submitter. The app downloads the merged profile list.
+- Distribution: unsigned DMG on GitHub Releases with clear Open Anyway steps. No Apple Developer membership yet.
+- Money: donations only for now. Supporter extras later.
+- Privacy: record only the vendor interface, never keystrokes or mouse movement.
+
+## Licenses
+
+- This project: MIT for code and profiles.
+- battery-hub/battery-hub (MIT, Windows, Electron): drivers may be ported with its copyright notice in THIRD_PARTY_NOTICES. Check each driver’s origin first, since some credit GPL projects.
+- krisgfx9/Wireless-Device-Battery-Monitor (GPL-3.0): facts and ideas only, never copied code.
