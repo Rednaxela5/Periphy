@@ -11,7 +11,7 @@ final class DeviceSessionTests: XCTestCase {
         _ = session.setPresent(.receiver, true, at: start)
         _ = session.receive(bytes("c0 01 4f 00"), at: start)
         var status = session.status(at: start)
-        XCTAssertEqual(status.name, "AJAZZ AJ179 V2 MAX")
+        XCTAssertEqual(status.name, "Wireless-Receiver")
         XCTAssertEqual(status.id, "ID 249A:5C2F · via 2.4GHz receiver")
         XCTAssertEqual(status.title, "79%")
         XCTAssertEqual(status.dongle, "Dongle: connected")
@@ -25,14 +25,14 @@ final class DeviceSessionTests: XCTestCase {
         XCTAssertEqual(session.status(at: start + 60).battery, "Battery: waiting for a reading")
     }
 
-    func testWithoutTheDongleTheLastLevelAndNameStay() throws {
+    func testWithoutTheDongleTheLastLevelStays() throws {
         var session = DeviceSession(profile: try aj179())
         _ = session.setPresent(.receiver, true, at: start)
         _ = session.receive(bytes("c0 01 4f 00"), at: start)
         _ = session.setPresent(.receiver, false, at: start)
         let status = session.status(at: start + 600)
         XCTAssertEqual(status.title, "79%")
-        XCTAssertEqual(status.name, "AJAZZ AJ179 V2 MAX")
+        XCTAssertEqual(status.name, "Mouse (not connected)")
         XCTAssertEqual(status.id, "ID —")
         XCTAssertEqual(status.updated, "Updated: 10 min ago")
         XCTAssertEqual(status.connection, "Connection: waiting for the mouse")

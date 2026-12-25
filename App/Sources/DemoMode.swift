@@ -131,6 +131,14 @@ final class DemoMode: NSObject {
         let stopRow = NSMenuItem(title: "Stop Demo", action: #selector(stop), keyEquivalent: "")
         stopRow.target = self
         submenu.addItem(stopRow)
+        submenu.addItem(.separator())
+        for (title, action) in [("Low Battery Notification", #selector(notifyLow)),
+                                ("Charge Reminder Notification", #selector(notifyCharged)),
+                                ("Unknown Flag Notification", #selector(notifyUnknown))] {
+            let row = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            row.target = self
+            submenu.addItem(row)
+        }
         menuItem.submenu = submenu
     }
 
@@ -157,6 +165,14 @@ final class DemoMode: NSObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    @objc private func notifyLow() { notify(.lowBattery(percent: 15)) }
+    @objc private func notifyCharged() { notify(.chargeReminder(since: Date().addingTimeInterval(-7200))) }
+    @objc private func notifyUnknown() { notify(.maybeFull) }
+
+    private func notify(_ notice: BatteryState.Notice) {
+        model.notices.send(DeviceNotice(deviceID: "demo", name: "Demo Mouse", notice: notice))
     }
 
     @objc private func stop() {

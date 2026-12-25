@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import os
@@ -9,6 +10,8 @@ struct MenuStatus: Equatable {
     var primary: StatusText
     /// Every device in the menu.
     var devices: [DeviceEntry]
+    /// Whether the level is shown next to the ring.
+    var showsText = true
 }
 
 /// Holds the devices, keeps their state on disk and publishes what the menu bar item shows.
@@ -18,8 +21,11 @@ final class AppModel: ObservableObject {
     /// True while macOS refuses to let the app read a dongle.
     @Published private(set) var inputMonitoringDenied = false
     @Published private(set) var bluetoothDenied = false
+    @Published private(set) var settings: AppSettings
+    /// The devices in the settings window.
+    @Published private(set) var options: [DeviceOptions]
 
-    /// Low batteries and charge reminders. Notifications will use these.
+    /// Low batteries and charge reminders, for the notifications.
     let notices = PassthroughSubject<DeviceNotice, Never>()
 
     let log: ReportLog
@@ -34,6 +40,7 @@ final class AppModel: ObservableObject {
 
     private let profiles: [Profile]
     private let store: StateStore
+    private let settingsStore: SettingsStore
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "model")
     private var list: DeviceList
     private var onDisk: [String: (saved: BatteryState.Saved, date: Date)] = [:]
@@ -42,12 +49,16 @@ final class AppModel: ObservableObject {
     private var controllers: ControllerService?
     private var timer: Timer?
 
-    init(profiles: [Profile], store: StateStore, log: ReportLog) {
+    init(profiles: [Profile], store: StateStore, settingsStore: SettingsStore, log: ReportLog) {
         self.profiles = profiles
         self.store = store
+        self.settingsStore = settingsStore
         self.log = log
         let now = Date()
-        list = DeviceList(profiles: profiles) { store.load(profileID: $0) }
+        let list = DeviceList(profiles: profiles, settings: settingsStore.load()) { store.load(profileID: $0) }
+        self.list = list
+        settings = list.settings
+        options = list.options()
         status = Self.status(of: list, at: now)
         for session in list.sessions { onDisk[session.id] = (session.state.saved, now) }
     }
@@ -68,8 +79,9 @@ final class AppModel: ObservableObject {
     /// The model used by the app: bundled profiles and the user's Library folders.
     static func standard() -> AppModel {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
-        return AppModel(profiles: bundledProfiles(),
-                        store: StateStore(folder: library.appendingPathComponent("Application Support/Periphy")),
+        let folder = library.appendingPathComponent("Application Support/Periphy")
+        return AppModel(profiles: bundledProfiles(), store: StateStore(folder: folder),
+                        settingsStore: SettingsStore(folder: folder),
                         log: ReportLog(folder: library.appendingPathComponent("Logs/Periphy")))
     }
 
@@ -100,8 +112,8 @@ final class AppModel: ObservableObject {
     func handle(_ event: HIDService.Event) {
         let now = Date()
         switch event {
-        case .presence(let id, let connection, let present):
-            send(list.update(id) { $0.setPresent(connection, present, at: now) })
+        case .presence(let id, let connection, let device):
+            send(list.usb(id, connection, device, at: now))
         case .report(let id, let bytes):
             do {
                 try log.append(source: "dongle", bytes: bytes, at: now)
@@ -151,6 +163,26 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Settings
+
+    func setShowsText(_ shows: Bool) { change { $0.setShowsText(shows) } }
+    func pin(_ id: String?) { change { $0.pin(id) } }
+    func rename(_ id: String, to name: String) { change { $0.rename(id, to: name) } }
+    func setLowBatteryThreshold(_ id: String, _ percent: Int) { change { $0.setLowBatteryThreshold(id, percent) } }
+    func setChargeReminderHours(_ id: String, _ hours: Double) { change { $0.setChargeReminderHours(id, hours) } }
+
+    private func change(_ change: (inout DeviceList) -> Void) {
+        change(&list)
+        refresh()
+    }
+
+    /// There is no log until the first report arrives.
+    var hasReportLog: Bool { FileManager.default.fileExists(atPath: log.file.path) }
+
+    func openReportLog() {
+        NSWorkspace.shared.open(log.file)
+    }
+
     /// Saves the devices with a profile that changed. If only the time of the last reading is new,
     /// that waits until the previous save is a minute old.
     private func save(at now: Date, everything: Bool = false) {
@@ -172,8 +204,20 @@ final class AppModel: ObservableObject {
     }
 
     private func refresh() {
+        if settings != list.settings {
+            settings = list.settings
+            do {
+                try settingsStore.save(settings)
+            } catch {
+                logger.error("Could not save the settings: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        let newOptions = list.options()
+        if newOptions != options { options = newOptions }
+
         let now = Date()
-        let new = demo?(now) ?? Self.status(of: list, at: now)
+        var new = demo?(now) ?? Self.status(of: list, at: now)
+        new.showsText = settings.showsText
         if new != status { status = new }
     }
 
@@ -181,6 +225,7 @@ final class AppModel: ObservableObject {
         let empty = StatusText(display: BatteryState().display, device: nil, donglePresent: false, now: now)
         let devices = list.visible(at: now)
         return MenuStatus(primary: list.primary(at: now)?.status ?? empty,
-                          devices: devices.isEmpty ? [DeviceEntry(id: "none", status: empty)] : devices)
+                          devices: devices.isEmpty ? [DeviceEntry(id: "none", status: empty)] : devices,
+                          showsText: list.settings.showsText)
     }
 }

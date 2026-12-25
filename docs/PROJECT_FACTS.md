@@ -91,7 +91,7 @@ Each supported device is one JSON file in profiles/. Profiles are data only, nev
           "when": { "0": "0xC0" },
           "online": { "byte": 1, "equals": 1 },
           "battery": { "format": "percent", "byte": 2 },
-          "charging": { "byte": 3, "equals": 1 }
+          "charging": { "byte": 3, "equals": 1, "off": 0 }
         },
         {
           "kind": "dpi",
@@ -135,6 +135,8 @@ Additions for game controllers:
 - A receiver may have "battery": "not-reported" with a "reason" text for the menu. It then has no messages, quirks, usage or samples, and the app never opens it.
 - "bluetooth.battery" may be "gamecontroller" (Apple’s GameController framework) as well as "standard".
 
+A charging flag may name its "off" value. Any value other than "equals" and "off" is then an unknown status, which may mean fully charged. Without "off", every other value means not charging.
+
 Matching rules:
 
 1. Find profiles whose connection match fits the device’s vendor ID, product ID, usage and, if given, manufacturer.
@@ -147,8 +149,13 @@ Matching rules:
 - Menu bar icon: a circular battery ring with an SF Symbol inside (mouse, or a bolt while charging), drawn as a template image. No emoji. The center symbol matches the device type: computermouse.fill, keyboard.fill, headphones or gamecontroller.fill.
 - The menu has a “Devices” header and one row per device (mice, game controllers, other Bluetooth devices) with its ring, name and level, “charging” or “n/a”. A submenu shows its ID, battery, last update and connection, plus DPI and dongle where they apply.
 - The menu bar icon shows the connected device with the lowest real battery. Without one it shows a charging device, then the last known level.
+- In the settings the icon can be pinned to one device. While that device is not in the menu, the automatic choice applies.
+- Names: over the cable and Bluetooth the device's own name, over a dongle the remembered wired name, then the Bluetooth name, then the dongle's name. A custom name replaces them all.
+- Two mice of one model stay two devices once both have been on Bluetooth at the same time. Two on dongles share one entry.
+- Settings are kept in settings.json on this Mac, keyed by profile ID or device key. Device keys can hold serial numbers and are never logged.
+- Notifications: low battery (default 20%, per device), “probably fully charged” after the reminder time, and “may be fully charged” for an unknown charging flag. The last two share one limit per charge.
 - Bluetooth devices without a profile are listed only while connected, and their level is not saved. The same goes for game controllers.
-- A low battery is announced once per device (20% or below), and again only after its level was above that.
+- A low battery is announced once per device (at its threshold or below), and again only after its level was above that.
 - Bluetooth battery works without a profile; 2.4GHz needs a profile; wired shows charging. Game controllers use Apple’s GameController framework.
 - Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
 - Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.

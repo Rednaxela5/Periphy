@@ -53,7 +53,7 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(status.title, "79%")
         XCTAssertEqual(status.updated, "Updated: 1 h ago")
         XCTAssertEqual(status.dpi, "DPI: 1200 (stage 3)")
-        XCTAssertEqual(status.name, "AJAZZ AJ179 V2 MAX")
+        XCTAssertEqual(status.name, "Mouse (not connected)")
     }
 
     func testDamagedStateIsIgnored() throws {

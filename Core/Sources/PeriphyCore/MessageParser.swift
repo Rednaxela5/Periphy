@@ -1,6 +1,8 @@
 public enum DeviceEvent: Equatable, Sendable {
     /// `percent` is nil when the message holds a value outside the format's range.
     case battery(percent: Int?, charging: Bool, online: Bool)
+    /// A battery message whose charging flag is neither on nor off.
+    case unknownCharging(online: Bool)
     case dpi(dpi: Int, stage: Int?)
     case unknown
 }
@@ -29,10 +31,16 @@ public struct MessageParser: Sendable {
         switch connection.messages.first(where: { $0.when.fit(bytes) }) {
         case .battery(let rule):
             guard rule.battery.positions.allSatisfy(bytes.indices.contains),
-                  let online = flag(rule.online, default: true),
-                  let charging = flag(rule.charging, default: false)
-            else { return .unknown }
-            return .battery(percent: rule.battery.percent(in: bytes), charging: charging, online: online)
+                  let online = flag(rule.online, default: true) else { return .unknown }
+            let percent = rule.battery.percent(in: bytes)
+            guard let field = rule.charging else {
+                return .battery(percent: percent, charging: false, online: online)
+            }
+            guard let status = value(field.byte) else { return .unknown }
+            if percent != nil, let off = field.off, status != off, status != field.equals {
+                return .unknownCharging(online: online)
+            }
+            return .battery(percent: percent, charging: status == field.equals, online: online)
 
         case .dpi(let rule):
             guard let dpi = number(rule.dpi) else { return .unknown }

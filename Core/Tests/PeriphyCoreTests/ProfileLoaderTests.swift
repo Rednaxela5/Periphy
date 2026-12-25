@@ -49,6 +49,7 @@ final class ProfileLoaderTests: XCTestCase {
         let expected = [
             "bad-sample-bytes.json": "samples[0].bytes",
             "bad-vendor-id.json": "connections.receiver.match.vid",
+            "charging-off-equals-on.json": "connections.receiver.messages[0].charging.off",
             "curve-too-short.json": "connections.receiver.messages[0].battery.curve",
             "empty-manufacturer.json": "connections.receiver.match.manufacturer",
             "falling-curve.json": "connections.receiver.messages[0].battery.curve",

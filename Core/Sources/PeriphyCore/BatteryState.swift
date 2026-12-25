@@ -21,6 +21,8 @@ public struct BatteryState: Equatable, Sendable {
     public enum Notice: Equatable, Sendable {
         case lowBattery(percent: Int)
         case chargeReminder(since: Date)
+        /// The device sent a charging status its profile does not know.
+        case maybeFull
     }
 
     public enum Connection: Equatable, Sendable {
@@ -66,13 +68,17 @@ public struct BatteryState: Equatable, Sendable {
     public static let defaultLowBatteryThreshold = 20
 
     public let quirks: Set<Quirk>
-    public let chargeReminderHours: Double
-    public let lowBatteryThreshold: Int
+    public var chargeReminderHours: Double
+    /// A change applies at the next reading, even if the level is the same.
+    public var lowBatteryThreshold: Int {
+        didSet { if lowBatteryThreshold != oldValue { recheckLow = true } }
+    }
     public private(set) var saved: Saved
 
     private var online: Bool?
     private var wired = false
     private var bluetoothLevel: Int?
+    private var recheckLow = false
 
     public init(quirks: Set<Quirk> = [],
                 chargeReminderHours: Double = Self.defaultChargeReminderHours,
@@ -124,6 +130,15 @@ public struct BatteryState: Equatable, Sendable {
             if !online && quirks.contains(.offlineRepeatsLastValues) { return [] }
             guard let percent else { return [] }
             return applyReading(percent, charging: charging, at: now)
+
+        case .message(.unknownCharging(let online)):
+            // The level may be as fake as while charging, so nothing else changes.
+            self.online = online
+            if !online && quirks.contains(.offlineRepeatsLastValues) { return [] }
+            saved.updatedAt = now
+            guard !saved.reminded else { return [] }
+            saved.reminded = true
+            return [.maybeFull]
 
         case .message(.dpi(let dpi, let stage)):
             saved.dpi = dpi
@@ -185,7 +200,7 @@ public struct BatteryState: Equatable, Sendable {
         }
         guard (0...100).contains(level) else { return [] }
         saved.updatedAt = now
-        guard level != bluetoothLevel else { return [] }
+        guard level != bluetoothLevel else { return recheckLow ? lowBatteryCheck(level) : [] }
         bluetoothLevel = level
         saved.level = level
         saved.skipFirstFull = false
@@ -204,6 +219,7 @@ public struct BatteryState: Equatable, Sendable {
 
     /// Warns once, then again only after the level has been above the threshold.
     private mutating func lowBatteryCheck(_ percent: Int) -> [Notice] {
+        recheckLow = false
         guard percent <= lowBatteryThreshold else {
             saved.warnedLow = false
             return []

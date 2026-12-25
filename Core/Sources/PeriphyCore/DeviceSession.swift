@@ -10,39 +10,63 @@ public struct DeviceSession: Sendable, Identifiable {
     public private(set) var donglePresent = false
     public private(set) var wiredPresent = false
 
-    let name: String
+    /// Remembered names and the user's choices.
+    var record: DeviceRecord {
+        didSet { applyChoices() }
+    }
+
     private let parser: MessageParser?
     private var bluetooth: BluetoothReading?
+    /// The product names of the dongle and of the device on the cable.
+    private var dongleName: String?
+    private var wiredName: String?
 
-    public init(profile: Profile, saved: BatteryState.Saved = .init()) {
+    public init(profile: Profile, saved: BatteryState.Saved = .init(), record: DeviceRecord = .init()) {
         id = profile.id
         self.profile = profile
         type = profile.type
-        name = profile.name
+        self.record = record
         state = BatteryState(profile: profile, saved: saved)
         parser = profile.connections.receiver.map(MessageParser.init)
+        applyChoices()
     }
 
     /// A Bluetooth device without a profile.
-    init(id: String, bluetooth reading: BluetoothReading, warnedLow: Bool = false) {
+    init(id: String, bluetooth reading: BluetoothReading, warnedLow: Bool = false,
+         record: DeviceRecord = .init()) {
         self.id = id
         profile = nil
         type = reading.type
-        name = reading.name ?? "Bluetooth device"
+        self.record = record
         var saved = BatteryState.Saved()
         saved.warnedLow = warnedLow
         state = BatteryState(saved: saved)
         parser = nil
+        bluetooth = reading
+        applyChoices()
+    }
+
+    private mutating func applyChoices() {
+        state.lowBatteryThreshold = record.lowBatteryThreshold ?? BatteryState.defaultLowBatteryThreshold
+        state.chargeReminderHours = record.chargeReminderHours ?? defaultReminderHours
+    }
+
+    var defaultReminderHours: Double {
+        profile?.chargeReminderHours ?? BatteryState.defaultChargeReminderHours
     }
 
     /// `kind` is `.receiver` or `.usb`. Bluetooth has readings instead of presence.
-    public mutating func setPresent(_ kind: ConnectionKind, _ present: Bool, at now: Date) -> [BatteryState.Notice] {
+    /// `name` is the USB product name.
+    public mutating func setPresent(_ kind: ConnectionKind, _ present: Bool, name: String? = nil,
+                                    at now: Date) -> [BatteryState.Notice] {
         switch kind {
         case .receiver:
             donglePresent = present
+            dongleName = name
             return state.apply(.receiverPresent(present), at: now)
         case .usb:
             wiredPresent = present
+            wiredName = name
             return state.apply(.wiredPresent(present), at: now)
         case .bluetooth:
             return []
@@ -72,14 +96,26 @@ public struct DeviceSession: Sendable, Identifiable {
 
     public func status(at now: Date) -> StatusText {
         StatusText(display: state.display, type: type, device: device,
-                   rememberedName: state.saved == .init() ? nil : name,
+                   rememberedName: record.name ?? record.learnedName,
                    donglePresent: profile?.connections.receiver == nil ? nil : donglePresent,
                    showsDPI: profile?.reportsDPI ?? false, now: now)
     }
 
+    /// The name of the connection in use, without the user's own name for the device.
+    /// A dongle's own name says little, so a name learned over the cable or Bluetooth goes first.
+    var detectedName: String? {
+        guard let profile else { return bluetooth?.name ?? "Bluetooth device" }
+        if wiredPresent { return wiredName ?? record.learnedName ?? profile.name }
+        if let bluetooth { return bluetooth.name ?? record.learnedName ?? profile.name }
+        if donglePresent {
+            return record.learnedName ?? dongleName ?? profile.connections.receiver?.match.product ?? "Wireless receiver"
+        }
+        return record.learnedName
+    }
+
     /// The connection in use: wired first, then Bluetooth, then the dongle.
-    /// The profile's name is used, because dongles often have a generic one.
     private var device: ConnectedDevice? {
+        let name = record.name ?? detectedName ?? ""
         func device(_ kind: ConnectionKind, _ match: HIDMatch?) -> ConnectedDevice? {
             match.map { .init(connection: kind, name: name, vendorID: $0.vendorID, productID: $0.productID) }
         }
@@ -93,7 +129,14 @@ public struct DeviceSession: Sendable, Identifiable {
     }
 }
 
-private extension Profile {
+extension Profile {
+    /// Whether the app can know that the device charges, so a charge reminder makes sense.
+    var reportsCharging: Bool {
+        connections.usb != nil || connections.receiver?.messages.contains {
+            if case .battery(let rule) = $0 { return rule.charging != nil } else { return false }
+        } ?? false
+    }
+
     var reportsDPI: Bool {
         connections.receiver?.messages.contains { if case .dpi = $0 { return true } else { return false } } ?? false
     }

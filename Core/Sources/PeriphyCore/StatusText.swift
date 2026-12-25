@@ -57,7 +57,7 @@ public struct StatusText: Equatable, Sendable {
     /// Nil for devices without a dongle.
     public let dongle: String?
 
-    /// `rememberedName` is shown while a device seen before is not connected.
+    /// `rememberedName` is shown while the device is not connected.
     /// `donglePresent` is nil for a device without a dongle.
     public init(display: BatteryState.Display, type: DeviceType? = .mouse, device: ConnectedDevice?,
                 rememberedName: String? = nil, donglePresent: Bool?, showsDPI: Bool = true, now: Date) {
@@ -104,9 +104,9 @@ public struct StatusText: Equatable, Sendable {
     }
 
     /// `updatedAt` is when the level was last read.
-    public init(controller: Controller, updatedAt: Date, now: Date) {
+    public init(controller: Controller, customName: String? = nil, updatedAt: Date, now: Date) {
         type = .controller
-        name = controller.name
+        name = customName ?? controller.name
         kind = controller.kind.map { "Type: \($0)" }
         id = Self.idText(.init(connection: controller.connection, name: name,
                                vendorID: controller.vendorID, productID: controller.productID))

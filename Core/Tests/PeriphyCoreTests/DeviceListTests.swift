@@ -34,7 +34,7 @@ final class DeviceListTests: XCTestCase {
         XCTAssertEqual(ids(), [mouse])
         XCTAssertEqual(list.sessions.count, 1)
         let status = try XCTUnwrap(primary())
-        XCTAssertEqual(status.name, "AJAZZ AJ179 V2 MAX")
+        XCTAssertEqual(status.name, "AJ179 V2 MAX")
         XCTAssertEqual(status.id, "ID 17EF:61DC · Bluetooth")
         XCTAssertEqual(status.title, "62%")
         XCTAssertEqual(status.connection, "Connection: Bluetooth")
@@ -94,7 +94,7 @@ final class DeviceListTests: XCTestCase {
         read("P3", "Another Keyboard", 80)
         read("P4", nil, 70, type: nil)
         dongle("c0 01 4f 00")
-        XCTAssertEqual(names(), ["AJAZZ AJ179 V2 MAX", "Another Keyboard", "Bluetooth device", "RK84 5.0"])
+        XCTAssertEqual(names(), ["Wireless-Receiver", "Another Keyboard", "Bluetooth device", "RK84 5.0"])
 
         let keyboard = list.visible(at: start)[3].status
         XCTAssertEqual(keyboard.id, "ID 258A:1234 · Bluetooth")
@@ -103,7 +103,7 @@ final class DeviceListTests: XCTestCase {
         XCTAssertNil(keyboard.dongle)
 
         list.bluetoothGone(peripheralID: "P2", at: start)
-        XCTAssertEqual(names(), ["AJAZZ AJ179 V2 MAX", "Another Keyboard", "Bluetooth device"])
+        XCTAssertEqual(names(), ["Wireless-Receiver", "Another Keyboard", "Bluetooth device"])
     }
 
     // MARK: The menu bar icon
@@ -115,7 +115,7 @@ final class DeviceListTests: XCTestCase {
         read("P2", "RK84 5.0", 40)
         XCTAssertEqual(primary()?.name, "RK84 5.0")
         read("P2", "RK84 5.0", 79)
-        XCTAssertEqual(primary()?.name, "AJAZZ AJ179 V2 MAX", "the first wins a tie")
+        XCTAssertEqual(primary()?.name, "Wireless-Receiver", "the first wins a tie")
     }
 
     func testAChargingDeviceIsPrimaryOnlyWithoutARealLevel() {
@@ -154,14 +154,14 @@ final class DeviceListTests: XCTestCase {
     func testLowBatteryOfTheMouseAndAController() {
         _ = list.update(mouse) { $0.setPresent(.receiver, true, at: start) }
         XCTAssertEqual(list.update(mouse) { $0.receive(bytes("c0 01 0f 00"), at: start) },
-                       low(mouse, "AJAZZ AJ179 V2 MAX", 15))
+                       low(mouse, "Wireless-Receiver", 15))
         XCTAssertEqual(list.update(mouse) { $0.receive(bytes("c0 01 0e 00"), at: start) }, [])
 
         func pad(_ level: Int, _ state: ControllerReading.State = .onBattery) -> [DeviceNotice] {
             list.setControllers(readings: [.init(name: "Pad", category: "DualShock 4", level: level, state: state)],
                                 gamepads: [], at: start)
         }
-        let id = "controller-Pad-DualShock 4-1"
+        let id = "controller-Pad-DualShock 4"
         XCTAssertEqual(pad(0, .unknown), [], "not a real level")
         XCTAssertEqual(pad(10, .charging), [])
         XCTAssertEqual(pad(20), low(id, "Pad", 20))

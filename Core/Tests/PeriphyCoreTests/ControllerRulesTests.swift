@@ -120,9 +120,19 @@ final class ControllerRulesTests: XCTestCase {
 
     func testIDsStayTheSame() throws {
         let listed = try rules([pink, reading("Pro Controller", "Switch Pro Controller")], [zikway, zikway, playStation])
-        XCTAssertEqual(listed.map(\.id), ["controller-Gamesir Nova Lite Pink-DualShock 4-1", "receiver-054C-09CC-1",
-                                          "receiver-057E-2009-1", "receiver-057E-2009-2"])
+        XCTAssertEqual(listed.map(\.id), ["controller-Gamesir Nova Lite Pink-DualShock 4", "receiver-054C-09CC",
+                                          "receiver-057E-2009", "receiver-057E-2009-2"])
         XCTAssertEqual(try rules([], [playStation, zikway, zikway]).map(\.id), Array(listed.map(\.id).dropFirst()))
+    }
+
+    func testSerialAndLocationMakeKeysStable() throws {
+        var pad = bluetooth("Pad"), left = zikway, right = zikway
+        pad.serial = "ab-cd"
+        (left.locationID, right.locationID) = (0x100000, 0x200000)
+        let on = ControllerReading(name: "Pad", category: "DualShock 4", level: 50, state: .onBattery)
+        XCTAssertEqual(try rules([on], [right, pad, left]).map(\.id),
+                       ["controller-serial-ab-cd", "receiver-057E-2009-location-100000", "receiver-057E-2009-location-200000"])
+        XCTAssertEqual(try rules([], [right]).map(\.id), ["receiver-057E-2009-location-200000"])
     }
 
     // MARK: In the device list

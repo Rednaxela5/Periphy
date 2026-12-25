@@ -54,6 +54,14 @@ def number(field, data):
     return (data[field["byte"]] >> field.get("shiftRight", 0)) * field.get("multiply", 1) + field.get("add", 0)
 
 
+def charging(field, data):
+    """None if the value is neither on nor off."""
+    if field is None:
+        return False
+    value = data[field["byte"]]
+    return True if value == field["equals"] else None if value != field.get("off", value) else False
+
+
 def flag(field, data, default):
     return default if field is None else data[field["byte"]] == field["equals"]
 
@@ -65,7 +73,7 @@ def parse(connection, data):
             try:
                 if rule["kind"] == "battery":
                     return {"battery": battery_percent(rule["battery"], data),
-                            "charging": flag(rule.get("charging"), data, False),
+                            "charging": charging(rule.get("charging"), data),
                             "online": flag(rule.get("online"), data, True)}
                 result = {"dpi": number(rule["dpi"], data)}
                 if "stage" in rule:
@@ -103,6 +111,9 @@ def check(path, validator):
         if any(a[0] >= b[0] or a[1] > b[1] for a, b in zip(curve, curve[1:])):
             problems.append(f"$.connections.receiver.messages[{i}].battery.curve: "
                             "mV must rise and percent must not fall from point to point")
+        power = rule.get("charging", {})
+        if power.get("off") == power.get("equals", -1):
+            problems.append(f"$.connections.receiver.messages[{i}].charging.off: must differ from equals")
     if problems:
         return problems, 0
 

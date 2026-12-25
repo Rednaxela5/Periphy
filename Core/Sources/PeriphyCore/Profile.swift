@@ -342,7 +342,7 @@ public struct BatteryRule: Codable, Equatable, Sendable {
     public let when: ByteConditions
     public let online: FlagField?
     public let battery: BatteryFormat
-    public let charging: FlagField?
+    public let charging: ChargingField?
 
     enum CodingKeys: String, CodingKey, CaseIterable { case kind, when, online, battery, charging }
 
@@ -352,7 +352,7 @@ public struct BatteryRule: Codable, Equatable, Sendable {
         when = try c.decode(ByteConditions.self, forKey: .when)
         online = try c.decodeIfPresent(FlagField.self, forKey: .online)
         battery = try c.decode(BatteryFormat.self, forKey: .battery)
-        charging = try c.decodeIfPresent(FlagField.self, forKey: .charging)
+        charging = try c.decodeIfPresent(ChargingField.self, forKey: .charging)
     }
 }
 
@@ -418,6 +418,26 @@ public struct FlagField: Codable, Equatable, Sendable {
         try decoder.check((0...63).contains(byte), "must be 0 to 63", at: CodingKeys.byte)
         equals = try c.decode(Int.self, forKey: .equals)
         try decoder.check((0...255).contains(equals), "must be 0 to 255", at: CodingKeys.equals)
+    }
+}
+
+/// Charging when the byte equals `equals`. With `off` set, any other value is an unknown status.
+public struct ChargingField: Codable, Equatable, Sendable {
+    public let byte: Int
+    public let equals: Int
+    public let off: Int?
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case byte, equals, off }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.strictContainer(CodingKeys.self)
+        byte = try c.decode(Int.self, forKey: .byte)
+        try decoder.check((0...63).contains(byte), "must be 0 to 63", at: CodingKeys.byte)
+        equals = try c.decode(Int.self, forKey: .equals)
+        try decoder.check((0...255).contains(equals), "must be 0 to 255", at: CodingKeys.equals)
+        off = try c.decodeIfPresent(Int.self, forKey: .off)
+        try decoder.check(off.map((0...255).contains) ?? true, "must be 0 to 255", at: CodingKeys.off)
+        try decoder.check(off != equals, "must differ from equals", at: CodingKeys.off)
     }
 }
 

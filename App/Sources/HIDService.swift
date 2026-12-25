@@ -12,7 +12,8 @@ import PeriphyCore
 final class HIDService {
     enum Event {
         /// Sent once for every connection at start, then on every change.
-        case presence(profileID: String, connection: ConnectionKind, present: Bool)
+        /// The device is nil when it is not there.
+        case presence(profileID: String, connection: ConnectionKind, device: USBDevice?)
         case report(profileID: String, bytes: [UInt8])
         /// macOS refuses, or no longer refuses, to let the app read a dongle.
         case accessDenied(Bool)
@@ -25,6 +26,7 @@ final class HIDService {
 
     private struct Device {
         let link: Link
+        let usb: USBDevice
         /// The interface to listen to. Nil for wired devices and dongles that report nothing.
         let match: HIDMatch?
         var listener: Listener?
@@ -42,7 +44,7 @@ final class HIDService {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "hid")
 
     private var devices: [IOHIDDevice: Device] = [:]
-    private var published: [Link: Bool] = [:]
+    private var published: [Link: USBDevice?] = [:]
     private var accessDenied = false
     private var retryTimer: Timer?
     private var pauseCount = 0
@@ -117,10 +119,21 @@ final class HIDService {
             }
             let receiver = connection == .receiver ? profile.connections.receiver : nil
             devices[device] = Device(link: Link(profileID: profile.id, connection: connection),
+                                     usb: USBDevice(key: Self.key(of: device, interface, connection), name: name),
                                      match: receiver?.battery == nil ? receiver?.match : nil)
             open(device)
             return
         }
+    }
+
+    private static func key(of device: IOHIDDevice, _ interface: HIDInterface, _ connection: ConnectionKind) -> String {
+        let location = IOHIDDeviceGetProperty(device, kIOHIDLocationIDKey as CFString) as? Int
+        if connection == .receiver {
+            return DeviceKey.receiver(vendorID: interface.vendorID, productID: interface.productID, locationID: location)
+        }
+        return DeviceKey.usb(vendorID: interface.vendorID, productID: interface.productID,
+                             serial: IOHIDDeviceGetProperty(device, kIOHIDSerialNumberKey as CFString) as? String,
+                             locationID: location)
     }
 
     private func remove(_ device: IOHIDDevice) {
@@ -200,14 +213,15 @@ final class HIDService {
 
     private func publish() {
         guard !paused else { return }
-        let present = Set(devices.values.map(\.link))
+        // A wired device can have several interfaces, all with the same key.
+        let present = Dictionary(devices.values.map { ($0.link, $0.usb) }) { $0.key <= $1.key ? $0 : $1 }
         for profile in matcher.profiles {
             for connection in [ConnectionKind.receiver, .usb] {
                 let link = Link(profileID: profile.id, connection: connection)
-                let isPresent = present.contains(link)
-                guard published[link] != isPresent else { continue }
-                published[link] = isPresent
-                onEvent(.presence(profileID: profile.id, connection: connection, present: isPresent))
+                let device = present[link]
+                guard published[link] != .some(device) else { continue }
+                published[link] = .some(device)
+                onEvent(.presence(profileID: profile.id, connection: connection, device: device))
             }
         }
     }

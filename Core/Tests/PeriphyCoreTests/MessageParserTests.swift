@@ -34,7 +34,7 @@ final class MessageParserTests: XCTestCase {
                     XCTAssertNil(expect.battery, label)
                     XCTAssertNil(expect.charging, label)
                     XCTAssertNil(expect.online, label)
-                case .unknown:
+                case .unknown, .unknownCharging:
                     XCTFail("\(label) was not recognized")
                 }
             }
@@ -46,6 +46,8 @@ final class MessageParserTests: XCTestCase {
         XCTAssertEqual(parser.parse(bytes("c0 01 00 00")), .battery(percent: 0, charging: false, online: true))
         XCTAssertEqual(parser.parse(bytes("c0 01 65 00")), .battery(percent: nil, charging: false, online: true))
         XCTAssertEqual(parser.parse(bytes("c0 01 4b")), .unknown, "charging byte missing")
+        XCTAssertEqual(parser.parse(bytes("c0 01 4b 02")), .unknownCharging(online: true))
+        XCTAssertEqual(parser.parse(bytes("c0 00 4b ff")), .unknownCharging(online: false))
         XCTAssertEqual(parser.parse(bytes("c0")), .unknown)
         XCTAssertEqual(parser.parse(bytes("c2 26")), .unknown, "DPI byte missing")
         XCTAssertEqual(parser.parse(bytes("c1 01 4b 00")), .unknown)

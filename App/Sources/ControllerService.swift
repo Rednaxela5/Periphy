@@ -89,6 +89,7 @@ final class ControllerService {
         let isUSB = transport == kIOHIDTransportUSBValue
         guard isUSB || transport.hasPrefix("Bluetooth") else { return nil }
         return Gamepad(vendorID: vendorID, productID: productID, product: property(kIOHIDProductKey),
-                       manufacturer: property(kIOHIDManufacturerKey), isUSB: isUSB)
+                       manufacturer: property(kIOHIDManufacturerKey),
+                       serial: property(kIOHIDSerialNumberKey), locationID: property(kIOHIDLocationIDKey), isUSB: isUSB)
     }
 }

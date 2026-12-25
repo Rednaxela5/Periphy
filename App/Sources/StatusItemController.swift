@@ -28,7 +28,7 @@ final class StatusItemController: NSObject {
     private let demo: DemoMode
     #endif
 
-    init(model: AppModel) {
+    init(model: AppModel, settingsItem: NSMenuItem) {
         self.model = model
         #if DEBUG
         demo = DemoMode(model: model)
@@ -47,6 +47,7 @@ final class StatusItemController: NSObject {
         menu.addItem(demo.menuItem)
         menu.addItem(.separator())
         #endif
+        menu.addItem(settingsItem)
         menu.addItem(quit)
         statusItem.menu = menu
 
@@ -70,7 +71,7 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openReportLog() {
-        NSWorkspace.shared.open(model.log.file)
+        model.openReportLog()
     }
 
     private func show(_ status: MenuStatus) {
@@ -78,7 +79,7 @@ final class StatusItemController: NSObject {
         if let button = statusItem.button {
             button.image = icon.image(for: primary.icon, type: primary.type)
             button.imagePosition = .imageLeft
-            button.title = primary.title.isEmpty ? "" : " \(primary.title)"
+            button.title = primary.title.isEmpty || !status.showsText ? "" : " \(primary.title)"
             button.setAccessibilityLabel("Periphy, \(primary.name), \(primary.battery)")
         }
         // Rows are kept while the devices stay the same, so an open menu does not flicker.
@@ -130,6 +131,6 @@ private final class DeviceRow: NSMenuItem {
 extension StatusItemController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         // There is no log until the first report arrives.
-        item !== logRow || FileManager.default.fileExists(atPath: model.log.file.path)
+        item !== logRow || model.hasReportLog
     }
 }

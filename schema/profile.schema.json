@@ -175,6 +175,17 @@
         "equals": { "$ref": "#/$defs/byteValue" }
       }
     },
+    "chargingFlag": {
+      "description": "Charging when the byte equals \"equals\". If \"off\" is given, any value other than these two is an unknown status, which may mean fully charged. \"off\" must differ from \"equals\".",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["byte", "equals"],
+      "properties": {
+        "byte": { "$ref": "#/$defs/byteIndex" },
+        "equals": { "$ref": "#/$defs/byteValue" },
+        "off": { "$ref": "#/$defs/byteValue" }
+      }
+    },
     "number": {
       "description": "(byte >> shiftRight) * multiply + add",
       "type": "object",
@@ -195,7 +206,7 @@
         "kind": { "const": "battery" },
         "when": { "$ref": "#/$defs/when" },
         "online": { "$ref": "#/$defs/flag" },
-        "charging": { "$ref": "#/$defs/flag" },
+        "charging": { "$ref": "#/$defs/chargingFlag" },
         "battery": {
           "oneOf": [
             { "$ref": "#/$defs/percentFormat" },

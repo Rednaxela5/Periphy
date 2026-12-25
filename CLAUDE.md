@@ -32,7 +32,8 @@ The prototype is the source of truth for behavior. If it disagrees with
 
 - Every Bluetooth reading refreshes the update time, even if the level is the same.
 - Removing the dongle sets the connection to none and keeps the last level.
-- A charging flag other than 0 or 1 means not charging, not "full".
+- An unknown charging flag changes nothing but the update time and sends "may be
+  fully charged" once, as in the prototype. Its text says "may be", not "fully".
 - Messages sent over the USB cable are not read. The cable only means charging.
 - A cable removed while the app was closed ends charging at the next launch.
 
@@ -147,8 +148,17 @@ The build copies `profiles/` into the app.
 Monitoring permission (macOS 26). Do not request it.
 
 `DeviceList` sends a low battery notice once per device, and again only after its
-level has been above the threshold. `AppModel.notices` publishes them. Nothing
-shows them yet; low batteries are written to the system log.
+level has been above the threshold. `AppModel.notices` publishes the notices and
+`NotificationService` shows them. macOS is asked for permission when the first
+one is due, not at launch.
+
+Names follow the prototype: the name of the connection in use, but over a dongle
+the name learned over the cable or Bluetooth, else the dongle's own. A name from
+the settings replaces them all.
+
+`DeviceList.settings` holds names, `DeviceKey`s and choices per device. The key is
+the profile ID, or the device's own `DeviceKey`. Keys can hold serial numbers, so
+never log them or device IDs of devices without a profile.
 
 `BluetoothService` reads every connected device with the battery service, except
 game controllers (rule 3). A name that fits one profile joins that profile's
@@ -156,7 +166,9 @@ device; the rules are in `DeviceList`. macOS may ask for the Bluetooth permissio
 again after a rebuild, because the app is signed ad hoc.
 
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
-one old file) and `~/Library/Application Support/Periphy/state-<profile id>.json`.
+one old file), and in `~/Library/Application Support/Periphy/`
+`state-<profile id>.json` and `settings.json` (a damaged one becomes
+`settings-damaged.json`).
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
 

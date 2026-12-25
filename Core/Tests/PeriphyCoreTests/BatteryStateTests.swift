@@ -45,6 +45,50 @@ final class BatteryStateTests: XCTestCase {
         send("c0 00 64 01"); expect(nil, charging: true, .wirelessAsleep, "still charging")
     }
 
+    // MARK: Unknown charging flag
+
+    func testAnUnknownChargingFlagIsAnnouncedOncePerCharge() {
+        send("c0 01 64 01")
+        XCTAssertEqual(send("c0 01 64 02", after: 60), [.maybeFull])
+        expect(nil, charging: true, .wireless, "nothing else changes")
+        XCTAssertEqual(state.display.updatedAt, start + 60)
+        XCTAssertEqual(send("c0 01 64 03", after: 61), [])
+        XCTAssertEqual(apply(.tick, after: 3 * 3600), [], "both full messages share one limit")
+        send("c0 01 50 00", after: 3 * 3600)
+        send("c0 01 64 01", after: 4 * 3600)
+        XCTAssertEqual(apply(.tick, after: 6 * 3600), [.chargeReminder(since: start + 4 * 3600)])
+        XCTAssertEqual(send("c0 01 64 02", after: 6 * 3600), [])
+    }
+
+    func testAnUnknownFlagKeepsTheLevelAndIsIgnoredWhileAsleep() {
+        send("c0 01 4b 00")
+        XCTAssertEqual(send("c0 00 64 02", after: 60), [])
+        expect(75, .wirelessAsleep)
+        XCTAssertEqual(state.display.updatedAt, start)
+        XCTAssertEqual(send("c0 01 64 02", after: 60), [.maybeFull])
+        expect(75, .wireless)
+    }
+
+    // MARK: Changed choices
+
+    func testANewThresholdAppliesAtTheNextReading() {
+        apply(.bluetoothLevel(60))
+        state.lowBatteryThreshold = 70
+        XCTAssertEqual(apply(.bluetoothLevel(60)), [.lowBattery(percent: 60)])
+        XCTAssertEqual(apply(.bluetoothLevel(60)), [])
+        state.lowBatteryThreshold = 50
+        XCTAssertEqual(apply(.bluetoothLevel(60)), [])
+        state.lowBatteryThreshold = 70
+        XCTAssertEqual(apply(.bluetoothLevel(60)), [.lowBattery(percent: 60)], "it was above in between")
+    }
+
+    func testReminderHoursCanChangeWhileCharging() {
+        send("c0 01 64 01")
+        state.chargeReminderHours = 0.5
+        XCTAssertEqual(apply(.tick, after: 1799), [])
+        XCTAssertEqual(apply(.tick, after: 1800), [.chargeReminder(since: start)])
+    }
+
     // MARK: Leftover 100%
 
     func testLeftoverFullIsIgnoredOnlyOnce() {

@@ -26,14 +26,19 @@ public struct Gamepad: Hashable, Sendable {
     public var productID: Int
     public var product: String?
     public var manufacturer: String?
+    public var serial: String?
+    public var locationID: Int?
     /// False for a gamepad on Bluetooth.
     public var isUSB: Bool
 
-    public init(vendorID: Int, productID: Int, product: String?, manufacturer: String? = nil, isUSB: Bool = true) {
+    public init(vendorID: Int, productID: Int, product: String?, manufacturer: String? = nil,
+                serial: String? = nil, locationID: Int? = nil, isUSB: Bool = true) {
         self.vendorID = vendorID
         self.productID = productID
         self.product = product
         self.manufacturer = manufacturer
+        self.serial = serial
+        self.locationID = locationID
         self.isUSB = isUSB
     }
 }
@@ -47,7 +52,7 @@ public struct Controller: Equatable, Sendable, Identifiable {
         case notReported(reason: String?)
     }
 
-    /// Stays the same while the controller is connected, and when it comes back.
+    /// A `DeviceKey`. Stays the same while the controller is connected, and when it comes back.
     public let id: String
     public let name: String
     /// The kind of controller, such as "DualShock 4". Nil if nothing tells.
@@ -110,9 +115,9 @@ public struct ControllerRules: Sendable {
 
         var own: [Controller] = []
         var seen: [String: Int] = [:]
-        func id(_ base: String) -> String {
-            seen[base, default: 0] += 1
-            return "\(base)-\(seen[base]!)"
+        func unique(_ key: String) -> String {
+            seen[key, default: 0] += 1
+            return seen[key] == 1 ? key : "\(key)-\(seen[key]!)"
         }
         for (reading, bluetooth) in others.sorted(by: {
             ($0.reading.name, $0.reading.category) < ($1.reading.name, $1.reading.category)
@@ -123,7 +128,8 @@ public struct ControllerRules: Sendable {
             }
             let ids = wired ?? bluetooth
             own.append(Controller(
-                id: id("controller-\(reading.name)-\(reading.category)"), name: reading.name, kind: reading.category,
+                id: unique(DeviceKey.controller(name: reading.name, category: reading.category, serial: ids?.serial)),
+                name: reading.name, kind: reading.category,
                 connection: wired == nil ? .bluetooth : .usb, vendorID: ids?.vendorID, productID: ids?.productID,
                 battery: Self.battery(of: reading)))
         }
@@ -131,9 +137,10 @@ public struct ControllerRules: Sendable {
         // What is left was not listed by GameController: it lists only one of several identical receivers.
         let dongles = (receivers + unclaimed).sorted { Self.sortKey($0) < Self.sortKey($1) }
         return own + dongles.map { gamepad in
-            let ids = [gamepad.vendorID, gamepad.productID].map { formatHex($0, digits: 4).dropFirst(2) }
-            return Controller(
-                id: id("receiver-\(ids[0])-\(ids[1])"), name: "\(gamepad.product ?? "Controller") (2.4GHz receiver)",
+            Controller(
+                id: unique(DeviceKey.receiver(vendorID: gamepad.vendorID, productID: gamepad.productID,
+                                              locationID: gamepad.locationID)),
+                name: "\(gamepad.product ?? "Controller") (2.4GHz receiver)",
                 kind: Self.category(of: gamepad) ?? gamepad.manufacturer, connection: .receiver,
                 vendorID: gamepad.vendorID, productID: gamepad.productID,
                 battery: .notReported(reason: reason(for: gamepad)))
@@ -163,7 +170,7 @@ public struct ControllerRules: Sendable {
         usbIDs.first { $0.vendorID == gamepad.vendorID && $0.productIDs.contains(gamepad.productID) }?.category
     }
 
-    private static func sortKey(_ gamepad: Gamepad) -> (Int, Int, String, String) {
-        (gamepad.vendorID, gamepad.productID, gamepad.product ?? "", gamepad.manufacturer ?? "")
+    private static func sortKey(_ gamepad: Gamepad) -> (Int, Int, String, String, Int) {
+        (gamepad.vendorID, gamepad.productID, gamepad.product ?? "", gamepad.manufacturer ?? "", gamepad.locationID ?? 0)
     }
 }

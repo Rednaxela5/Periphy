@@ -15,7 +15,7 @@
           "when": { "0": "0xC0" },
           "online": { "byte": 1, "equals": 1 },
           "battery": { "format": "percent", "byte": 2 },
-          "charging": { "byte": 3, "equals": 1 }
+          "charging": { "byte": 3, "equals": 1, "off": 0 }
         },
         {
           "kind": "dpi",
