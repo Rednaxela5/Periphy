@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "gamesir-nova-2-lite",
+  "name": "GameSir Nova 2 Lite",
+  "brand": "GameSir",
+  "type": "controller",
+  "status": "maintainer-tested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": { "vid": "0x054C", "pid": "0x09CC", "product": "Wireless Controller", "manufacturer": "Sony Computer Entertainment" },
+      "battery": "not-reported",
+      "reason": "The receiver always says full. Bluetooth shows the real level."
+    }
+  }
+}

@@ -64,6 +64,9 @@ Rules the app must follow for controllers:
 - Name receiver entries by the USB product name (“Pro Controller”, “Wireless Controller”). macOS may borrow a paired Bluetooth controller’s name for them.
 - GameController listed only one of three identical Pro Controller dongles. Count USB gamepad collections (usage 1/4 or 1/5) per vendor and product ID, without opening them, and add an entry for every dongle macOS missed.
 - Plugging a controller’s cable into the Mac switches it to wired mode and the dongle drops it. Charge from a wall charger when testing.
+- A Bluetooth controller is also listed as a HID gamepad, with transport Bluetooth, its own name and the IDs of the controller it presents as (Nova Lite Blue: 054C:09CC). Count only gamepads with transport USB. Seen on 25 December 2026 with a Nova Lite at 55% next to a 054C:09CC dongle.
+- The 054C:09CC dongle gives “Sony Computer Entertainment” as its maker. Guess: a genuine DualShock 4 with these IDs names “Sony Interactive Entertainment”.
+- A genuine controller on a cable at 100% cannot be told from a receiver by its battery, so it is shown as one.
 - Possible later: GameSir’s own protocol on the 0xFF7A vendor interface, if GameSir’s Windows app shows battery over the dongle. It would need a USB capture and profile format version 2, because it means sending requests.
 
 ## Device profile format (version 1 draft)
@@ -126,9 +129,15 @@ Battery formats cover most mice:
 | steps | byte, max | 3 of 4 bars = 75% |
 | lookup | byte, map of code to % | Code 2 = 50% |
 
+Additions for game controllers:
+
+- A USB or receiver match may name a "manufacturer". The device must then report the same one. This tells a GameSir dongle (“Zikway”) from a genuine Nintendo controller with the same IDs.
+- A receiver may have "battery": "not-reported" with a "reason" text for the menu. It then has no messages, quirks, usage or samples, and the app never opens it.
+- "bluetooth.battery" may be "gamecontroller" (Apple’s GameController framework) as well as "standard".
+
 Matching rules:
 
-1. Find profiles whose connection match fits the device’s vendor ID, product ID and usage.
+1. Find profiles whose connection match fits the device’s vendor ID, product ID, usage and, if given, manufacturer.
 2. Narrow by product name (USB) or Bluetooth name.
 3. One profile left: use it. More than one: ask the user once (“Which mouse is this?”) and remember the answer for that device.
 
@@ -136,9 +145,10 @@ Matching rules:
 
 - Native Swift app, macOS 13 or later, menu bar only (no Dock icon).
 - Menu bar icon: a circular battery ring with an SF Symbol inside (mouse, or a bolt while charging), drawn as a template image. No emoji. The center symbol matches the device type: computermouse.fill, keyboard.fill, headphones or gamecontroller.fill.
-- The menu lists every device (mice, game controllers, other Bluetooth devices) in its own section with its name, ID, battery, last update and connection, plus DPI and dongle where they apply.
+- The menu has a “Devices” header and one row per device (mice, game controllers, other Bluetooth devices) with its ring, name and level, “charging” or “n/a”. A submenu shows its ID, battery, last update and connection, plus DPI and dongle where they apply.
 - The menu bar icon shows the connected device with the lowest real battery. Without one it shows a charging device, then the last known level.
-- Bluetooth devices without a profile are listed only while connected, and their level is not saved.
+- Bluetooth devices without a profile are listed only while connected, and their level is not saved. The same goes for game controllers.
+- A low battery is announced once per device (20% or below), and again only after its level was above that.
 - Bluetooth battery works without a profile; 2.4GHz needs a profile; wired shows charging. Game controllers use Apple’s GameController framework.
 - Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
 - Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.

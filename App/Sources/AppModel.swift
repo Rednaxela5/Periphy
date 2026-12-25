@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import os
 import PeriphyCore
@@ -7,7 +8,7 @@ struct MenuStatus: Equatable {
     /// The device in the menu bar.
     var primary: StatusText
     /// Every device in the menu.
-    var devices: [StatusText]
+    var devices: [DeviceEntry]
 }
 
 /// Holds the devices, keeps their state on disk and publishes what the menu bar item shows.
@@ -17,6 +18,9 @@ final class AppModel: ObservableObject {
     /// True while macOS refuses to let the app read a dongle.
     @Published private(set) var inputMonitoringDenied = false
     @Published private(set) var bluetoothDenied = false
+
+    /// Low batteries and charge reminders. Notifications will use these.
+    let notices = PassthroughSubject<DeviceNotice, Never>()
 
     let log: ReportLog
 
@@ -35,6 +39,7 @@ final class AppModel: ObservableObject {
     private var onDisk: [String: (saved: BatteryState.Saved, date: Date)] = [:]
     private var hid: HIDService?
     private var bluetooth: BluetoothService?
+    private var controllers: ControllerService?
     private var timer: Timer?
 
     init(profiles: [Profile], store: StateStore, log: ReportLog) {
@@ -47,20 +52,23 @@ final class AppModel: ObservableObject {
         for session in list.sessions { onDisk[session.id] = (session.state.saved, now) }
     }
 
-    /// The model used by the app: bundled profiles and the user's Library folders.
-    static func standard() -> AppModel {
+    nonisolated static func bundledProfiles() -> [Profile] {
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "profiles")
-        var profiles: [Profile] = []
         do {
             let folder = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("profiles")
             let result = try ProfileLoader().load(folder: folder)
-            profiles = result.profiles
             for error in result.errors { logger.error("Skipped \(error.description, privacy: .public)") }
+            return result.profiles
         } catch {
             logger.error("No profiles: \(error.localizedDescription, privacy: .public)")
+            return []
         }
+    }
+
+    /// The model used by the app: bundled profiles and the user's Library folders.
+    static func standard() -> AppModel {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
-        return AppModel(profiles: profiles,
+        return AppModel(profiles: bundledProfiles(),
                         store: StateStore(folder: library.appendingPathComponent("Application Support/Periphy")),
                         log: ReportLog(folder: library.appendingPathComponent("Logs/Periphy")))
     }
@@ -72,6 +80,9 @@ final class AppModel: ObservableObject {
         let bluetooth = BluetoothService { [weak self] in self?.handle($0) }
         self.bluetooth = bluetooth
         bluetooth.start()
+        let controllers = ControllerService { [weak self] in self?.handle(readings: $0, gamepads: $1) }
+        self.controllers = controllers
+        controllers.start()
 
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -86,20 +97,18 @@ final class AppModel: ObservableObject {
         save(at: Date(), everything: true)
     }
 
-    // The notices the list returns become notifications in a later version.
-
     func handle(_ event: HIDService.Event) {
         let now = Date()
         switch event {
         case .presence(let id, let connection, let present):
-            _ = list.update(id) { $0.setPresent(connection, present, at: now) }
+            send(list.update(id) { $0.setPresent(connection, present, at: now) })
         case .report(let id, let bytes):
             do {
                 try log.append(source: "dongle", bytes: bytes, at: now)
             } catch {
                 logger.error("Could not write the report log: \(error.localizedDescription, privacy: .public)")
             }
-            _ = list.update(id) { $0.receive(bytes, at: now) }
+            send(list.update(id) { $0.receive(bytes, at: now) })
         case .accessDenied(let denied):
             inputMonitoringDenied = denied
         }
@@ -111,9 +120,9 @@ final class AppModel: ObservableObject {
         let now = Date()
         switch event {
         case .reading(let reading):
-            _ = list.bluetooth(reading, at: now)
+            send(list.bluetooth(reading, at: now))
         case .gone(let peripheralID):
-            _ = list.bluetoothGone(peripheralID: peripheralID, at: now)
+            list.bluetoothGone(peripheralID: peripheralID, at: now)
         case .accessDenied(let denied):
             bluetoothDenied = denied
         }
@@ -121,11 +130,25 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
+    private func handle(readings: [ControllerReading], gamepads: [Gamepad]) {
+        send(list.setControllers(readings: readings, gamepads: gamepads, at: Date()))
+        refresh()
+    }
+
     private func tick() {
         let now = Date()
-        for session in list.sessions { _ = list.update(session.id) { $0.tick(at: now) } }
+        for session in list.sessions { send(list.update(session.id) { $0.tick(at: now) }) }
         save(at: now)
         refresh()
+    }
+
+    private func send(_ new: [DeviceNotice]) {
+        for notice in new {
+            if case .lowBattery(let percent) = notice.notice {
+                logger.notice("Low battery: \(notice.name) at \(percent)%")
+            }
+            notices.send(notice)
+        }
     }
 
     /// Saves the devices with a profile that changed. If only the time of the last reading is new,
@@ -156,7 +179,8 @@ final class AppModel: ObservableObject {
 
     private static func status(of list: DeviceList, at now: Date) -> MenuStatus {
         let empty = StatusText(display: BatteryState().display, device: nil, donglePresent: false, now: now)
-        let devices = list.visible.map { $0.status(at: now) }
-        return MenuStatus(primary: list.primary?.status(at: now) ?? empty, devices: devices.isEmpty ? [empty] : devices)
+        let devices = list.visible(at: now)
+        return MenuStatus(primary: list.primary(at: now)?.status ?? empty,
+                          devices: devices.isEmpty ? [DeviceEntry(id: "none", status: empty)] : devices)
     }
 }

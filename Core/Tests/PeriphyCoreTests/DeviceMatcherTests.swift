@@ -57,6 +57,19 @@ final class DeviceMatcherTests: XCTestCase {
         XCTAssertEqual(ids(profiles, device), ["mouse-a", "mouse-b", "mouse-c"])
     }
 
+    func testTheManufacturerMustFitIfTheProfileNamesOne() throws {
+        let profiles = try loadAll(Folders.profiles)
+        var device = DeviceDescription(connection: .receiver, vendorID: 0x057E, productID: 0x2009,
+                                       usagePage: 1, usage: 4, name: "Pro Controller", manufacturer: "zikway ")
+        XCTAssertEqual(ids(profiles, device), ["gamesir-nova-lite"])
+        device.manufacturer = "Nintendo Co., Ltd."
+        XCTAssertEqual(ids(profiles, device), [])
+        device.manufacturer = nil
+        XCTAssertEqual(ids(profiles, device), [])
+        var mouse = dongle; mouse.manufacturer = "Anyone"
+        XCTAssertEqual(ids(profiles, mouse), ["ajazz-aj179-v2-max"], "the profile names none")
+    }
+
     func testReturnsBothProfilesThatShareIDsAndName() throws {
         let profiles = [try receiver("mouse-a", product: "Wireless-Receiver"), try receiver("mouse-b", product: "Wireless-Receiver")]
         XCTAssertEqual(ids(profiles, dongle), ["mouse-a", "mouse-b"])

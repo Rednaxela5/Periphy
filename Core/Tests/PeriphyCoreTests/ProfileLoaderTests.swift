@@ -18,6 +18,25 @@ final class ProfileLoaderTests: XCTestCase {
         XCTAssertEqual(profile.connections.bluetooth?.match.nameContains, "AJ179")
     }
 
+    func testLoadsTheControllerProfiles() throws {
+        let profiles = try loadAll(Folders.profiles).filter { $0.type == .controller }
+        XCTAssertEqual(profiles.map(\.id), ["gamesir-nova-2-lite", "gamesir-nova-lite"])
+        for profile in profiles {
+            let receiver = try XCTUnwrap(profile.connections.receiver)
+            XCTAssertEqual(receiver.battery, .notReported)
+            XCTAssertEqual(receiver.messages, [])
+            XCTAssertNotNil(receiver.reason)
+            // The app may open none of the dongle's interfaces.
+            for usage in [HIDUsage(page: 1, usage: 4), .init(page: 1, usage: 5), .init(page: 0xFF7A, usage: 1)] {
+                let interface = HIDInterface(vendorID: receiver.match.vendorID, productID: receiver.match.productID,
+                                             primary: usage, all: [usage])
+                XCTAssertFalse(HIDPolicy.mayOpen(interface, for: receiver.match))
+            }
+        }
+        XCTAssertEqual(profiles[1].connections.receiver?.match.manufacturer, "Zikway")
+        XCTAssertEqual(profiles[1].connections.bluetooth?.battery, .gameController)
+    }
+
     func testEveryProfileSurvivesEncodingAndDecoding() throws {
         for profile in try loadAll(Folders.profiles) + loadAll(Folders.formats) {
             let data = try JSONEncoder().encode(profile)
@@ -31,6 +50,7 @@ final class ProfileLoaderTests: XCTestCase {
             "bad-sample-bytes.json": "samples[0].bytes",
             "bad-vendor-id.json": "connections.receiver.match.vid",
             "curve-too-short.json": "connections.receiver.messages[0].battery.curve",
+            "empty-manufacturer.json": "connections.receiver.match.manufacturer",
             "falling-curve.json": "connections.receiver.messages[0].battery.curve",
             "future-version.json": "schema",
             "gamepad-interface.json": "connections.receiver.match",
@@ -42,13 +62,21 @@ final class ProfileLoaderTests: XCTestCase {
             "no-connections.json": "connections",
             "no-samples.json": "samples",
             "not-json.json": "",
+            "not-reported-with-messages.json": "connections.receiver.messages",
+            "not-reported-with-quirks.json": "connections.receiver.quirks",
+            "not-reported-with-samples.json": "samples",
+            "not-reported-with-usage.json": "connections.receiver.match",
+            "not-reported-without-reason.json": "connections.receiver.reason",
             "null-value.json": "connections.receiver.match.product",
+            "reason-with-messages.json": "connections.receiver.reason",
             "receiver-without-usage.json": "connections.receiver.match",
             "steps-zero-max.json": "connections.receiver.messages[0].battery.max",
+            "unknown-bluetooth-battery.json": "connections.bluetooth.battery",
             "unknown-format.json": "connections.receiver.messages[0].battery.format",
             "unknown-key-nested.json": "connections.receiver.messages[0].battery.max",
             "unknown-key-top.json": "script",
             "unknown-quirk.json": "connections.receiver.quirks[3]",
+            "unknown-receiver-battery.json": "connections.receiver.battery",
             "usb-mouse-interface.json": "connections.usb.match",
             "wrong-file-name.json": "id",
         ]

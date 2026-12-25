@@ -9,15 +9,18 @@ public struct DeviceDescription: Equatable, Sendable {
     public var usage: Int?
     /// The USB product name or the Bluetooth name.
     public var name: String?
+    /// The USB manufacturer name.
+    public var manufacturer: String?
 
     public init(connection: ConnectionKind, vendorID: Int? = nil, productID: Int? = nil,
-                usagePage: Int? = nil, usage: Int? = nil, name: String? = nil) {
+                usagePage: Int? = nil, usage: Int? = nil, name: String? = nil, manufacturer: String? = nil) {
         self.connection = connection
         self.vendorID = vendorID
         self.productID = productID
         self.usagePage = usagePage
         self.usage = usage
         self.name = name
+        self.manufacturer = manufacturer
     }
 }
 
@@ -30,7 +33,7 @@ public struct DeviceMatcher: Sendable {
 
     /// Every profile that fits. With more than one, the app asks the user.
     ///
-    /// USB devices must fit by ID and usage, then are narrowed by name: profiles naming this
+    /// USB devices must fit by ID, usage and manufacturer (if the profile names one), then are narrowed by name: profiles naming this
     /// product win over profiles naming none, and profiles naming another product are dropped.
     /// A device without a name keeps every ID match. Bluetooth devices are matched by name only.
     public func matches(for device: DeviceDescription) -> [Profile] {
@@ -66,6 +69,7 @@ public struct DeviceMatcher: Sendable {
             && match.productID == device.productID
             && (match.usagePage == nil || match.usagePage == device.usagePage)
             && (match.usage == nil || match.usage == device.usage)
+            && (match.manufacturer == nil || clean(match.manufacturer) == clean(device.manufacturer))
     }
 
     private static func clean(_ name: String?) -> String? {

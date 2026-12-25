@@ -90,13 +90,15 @@ def check(path, validator):
         if problem.validator == "not":  # the only "not" in the schema is the input interface rule
             usage = f"{problem.instance['usagePage']}/{problem.instance['usage']}"
             reason = f"usage {usage} carries keystrokes or movement and must not be opened"
+        elif problem.validator is None:  # a key the schema rules out with "false"
+            reason = f"{json.dumps(problem.instance)} is not allowed for this kind of receiver"
         return [f"{problem.json_path}: {reason}"], 0
 
     problems = []
     if profile["id"] != path.stem:
         problems.append(f"$.id: must match the file name ({path.stem})")
     receiver = profile["connections"].get("receiver")
-    for i, rule in enumerate(receiver["messages"] if receiver else []):
+    for i, rule in enumerate(receiver.get("messages", []) if receiver else []):
         curve = rule.get("battery", {}).get("curve", [])
         if any(a[0] >= b[0] or a[1] > b[1] for a, b in zip(curve, curve[1:])):
             problems.append(f"$.connections.receiver.messages[{i}].battery.curve: "
@@ -106,8 +108,8 @@ def check(path, validator):
 
     samples = profile.get("samples", [])
     for i, sample in enumerate(samples):
-        if receiver is None:
-            problems.append(f"$.samples[{i}]: the profile has no receiver connection")
+        if receiver is None or "messages" not in receiver:
+            problems.append(f"$.samples[{i}]: the profile has no receiver that sends messages")
             continue
         got = parse(receiver, bytes.fromhex(sample["bytes"]))
         if got is None:

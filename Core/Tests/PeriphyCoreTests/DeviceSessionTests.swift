@@ -6,7 +6,7 @@ final class DeviceSessionTests: XCTestCase {
 
     func testDongleThenCableThenUnplugged() throws {
         var session = DeviceSession(profile: try aj179())
-        XCTAssertEqual(session.status(at: start).name, "Mouse: not connected")
+        XCTAssertEqual(session.status(at: start).name, "Mouse (not connected)")
 
         _ = session.setPresent(.receiver, true, at: start)
         _ = session.receive(bytes("c0 01 4f 00"), at: start)

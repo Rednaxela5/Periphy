@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "reason-with-messages",
+  "name": "Test Controller",
+  "brand": "Test",
+  "type": "controller",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x057E",
+        "pid": "0x2009",
+        "product": "Pro Controller",
+        "manufacturer": "Zikway",
+        "usagePage": 65280,
+        "usage": 1
+      },
+      "reason": "The receiver always says full. Bluetooth shows the real level.",
+      "messages": [
+        {
+          "kind": "battery",
+          "when": {
+            "0": "0xC0"
+          },
+          "battery": {
+            "format": "percent",
+            "byte": 1
+          }
+        }
+      ]
+    },
+    "bluetooth": {
+      "match": {
+        "nameContains": "Nova Lite"
+      },
+      "battery": "gamecontroller"
+    }
+  },
+  "samples": [
+    {
+      "connection": "receiver",
+      "bytes": "c0 32",
+      "expect": {
+        "battery": 50
+      }
+    }
+  ]
+}

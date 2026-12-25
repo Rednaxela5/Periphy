@@ -5,7 +5,7 @@ import PeriphyCore
 /// Fake states for checking the icon and menu without hardware.
 /// They go through the real `BatteryState`, so its rules apply.
 enum DemoState: CaseIterable {
-    case wireless, low, wired, asleep, waiting, bluetooth, twoDevices
+    case wireless, low, wired, asleep, waiting, bluetooth, twoDevices, controllers
 
     var title: String {
         switch self {
@@ -16,6 +16,7 @@ enum DemoState: CaseIterable {
         case .waiting: return "Waiting for a Reading"
         case .bluetooth: return "Bluetooth, 62%"
         case .twoDevices: return "Mouse and Keyboard"
+        case .controllers: return "Game Controllers"
         }
     }
 
@@ -40,7 +41,7 @@ enum DemoState: CaseIterable {
         }
         send(.message(.dpi(dpi: 1200, stage: 3)))
         switch self {
-        case .wireless, .twoDevices:
+        case .wireless, .twoDevices, .controllers:
             send(reading(79))
         case .low:
             send(reading(15))
@@ -66,14 +67,38 @@ enum DemoState: CaseIterable {
         var keyboard = BatteryState()
         _ = keyboard.apply(.bluetoothLevel(35), at: start)
         let keyboardDisplay = keyboard.display
+        let controllers = Self.controllerList(at: start)
         return { now in
-            let mouse = StatusText(display: display, device: device, donglePresent: self != .bluetooth, now: now)
-            guard self == .twoDevices else { return MenuStatus(primary: mouse, devices: [mouse]) }
-            let other = StatusText(display: keyboardDisplay, type: .keyboard,
-                                   device: .init(connection: .bluetooth, name: "Demo Keyboard"),
-                                   donglePresent: nil, showsDPI: false, now: now)
-            return MenuStatus(primary: other, devices: [mouse, other])
+            let mouse = DeviceEntry(id: "demo-mouse", status: StatusText(
+                display: display, device: device, donglePresent: self != .bluetooth, now: now))
+            switch self {
+            case .twoDevices:
+                let keyboard = DeviceEntry(id: "demo-keyboard", status: StatusText(
+                    display: keyboardDisplay, type: .keyboard,
+                    device: .init(connection: .bluetooth, name: "Demo Keyboard"),
+                    donglePresent: nil, showsDPI: false, now: now))
+                return MenuStatus(primary: keyboard.status, devices: [mouse, keyboard])
+            case .controllers:
+                let controllers = controllers.visible(at: now)
+                return MenuStatus(primary: controllers[0].status, devices: [mouse] + controllers)
+            default:
+                return MenuStatus(primary: mouse.status, devices: [mouse])
+            }
         }
+    }
+
+    /// One controller on Bluetooth and four receivers. GameController lists only two of those.
+    private static func controllerList(at start: Date) -> DeviceList {
+        let nova = Gamepad(vendorID: 0x057E, productID: 0x2009, product: "Pro Controller", manufacturer: "Zikway")
+        let nova2 = Gamepad(vendorID: 0x054C, productID: 0x09CC, product: "Wireless Controller",
+                            manufacturer: "Sony Computer Entertainment")
+        var list = DeviceList(profiles: AppModel.bundledProfiles())
+        _ = list.setControllers(readings: [
+            .init(name: "Gamesir Nova Lite Pink", category: "DualShock 4", level: 75, state: .onBattery),
+            .init(name: "Pro Controller", category: "Switch Pro Controller", level: 100, state: .charging),
+            .init(name: "Wireless Controller", category: "DualShock 4", level: 100, state: .charging),
+        ], gamepads: [nova, nova, nova, nova2], at: start)
+        return list
     }
 }
 

@@ -41,8 +41,11 @@ public struct Profile: Codable, Equatable, Sendable, Identifiable {
                               at: CodingKeys.chargeReminderHours)
         }
         samples = try c.decodeIfPresent([Sample].self, forKey: .samples) ?? []
-        try decoder.check(connections.receiver == nil || !samples.isEmpty,
-                          "a receiver connection needs at least one sample", at: CodingKeys.samples)
+        let sendsMessages = connections.receiver.map { !$0.messages.isEmpty } ?? false
+        try decoder.check(!sendsMessages || !samples.isEmpty,
+                          "a receiver that sends messages needs at least one sample", at: CodingKeys.samples)
+        try decoder.check(sendsMessages || samples.isEmpty,
+                          "the profile has no receiver that sends messages", at: CodingKeys.samples)
     }
 
     private static func isValidID(_ id: String) -> Bool {
@@ -90,17 +93,40 @@ public struct Connections: Codable, Equatable, Sendable {
     }
 }
 
-/// A 2.4GHz dongle that sends battery messages on a vendor interface.
+/// A 2.4GHz dongle. It sends battery messages on a vendor interface, or never passes the level on.
 public struct ReceiverConnection: Codable, Equatable, Sendable {
+    public enum Battery: String, Codable, Sendable { case notReported = "not-reported" }
+
     public let match: HIDMatch
+    /// Empty if the battery is not reported.
     public let messages: [MessageRule]
     public let quirks: Set<Quirk>
+    /// Nil for a dongle that sends messages.
+    public let battery: Battery?
+    /// Why there is no level, for the menu. Set only if the battery is not reported.
+    public let reason: String?
 
-    enum CodingKeys: String, CodingKey, CaseIterable { case match, messages, quirks }
+    enum CodingKeys: String, CodingKey, CaseIterable { case match, messages, quirks, battery, reason }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.strictContainer(CodingKeys.self)
         match = try c.decode(HIDMatch.self, forKey: .match)
+        battery = try c.decodeIfPresent(Battery.self, forKey: .battery)
+        if battery == .notReported {
+            // Without a usage, `HIDPolicy.mayOpen` never allows opening it.
+            try decoder.check(match.usagePage == nil, "a receiver that reports nothing is not opened, so it has no usage",
+                              at: CodingKeys.match)
+            for key in [CodingKeys.messages, .quirks] {
+                try decoder.check(!c.contains(key), "is not allowed for this kind of receiver", at: key)
+            }
+            messages = []
+            quirks = []
+            reason = try c.decode(String.self, forKey: .reason)
+            try decoder.check(reason?.isEmpty == false, "must not be empty", at: CodingKeys.reason)
+            return
+        }
+        try decoder.check(!c.contains(.reason), "is not allowed for this kind of receiver", at: CodingKeys.reason)
+        reason = nil
         try decoder.check(match.usagePage != nil, "a receiver needs usagePage and usage", at: CodingKeys.match)
         messages = try c.decode([MessageRule].self, forKey: .messages)
         try decoder.check(!messages.isEmpty, "needs at least one message", at: CodingKeys.messages)
@@ -112,6 +138,11 @@ public struct ReceiverConnection: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(match, forKey: .match)
+        if let battery {
+            try c.encode(battery, forKey: .battery)
+            try c.encodeIfPresent(reason, forKey: .reason)
+            return
+        }
         try c.encode(messages, forKey: .messages)
         try c.encode(quirks.sorted { $0.rawValue < $1.rawValue }, forKey: .quirks)
     }
@@ -143,8 +174,12 @@ public struct USBConnection: Codable, Equatable, Sendable {
 }
 
 public struct BluetoothConnection: Codable, Equatable, Sendable {
-    /// `standard` is battery service 0x180F, level characteristic 0x2A19.
-    public enum Battery: String, Codable, Sendable { case standard }
+    public enum Battery: String, Codable, Sendable {
+        /// Battery service 0x180F, level characteristic 0x2A19.
+        case standard
+        /// Apple's GameController framework.
+        case gameController = "gamecontroller"
+    }
 
     public let match: BluetoothMatch
     public let battery: Battery
@@ -175,11 +210,13 @@ public struct HIDMatch: Codable, Equatable, Sendable {
     public let vendorID: Int
     public let productID: Int
     public let product: String?
+    /// If set, the device must report the same one.
+    public let manufacturer: String?
     public let usagePage: Int?
     public let usage: Int?
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case vendorID = "vid", productID = "pid", product, usagePage, usage
+        case vendorID = "vid", productID = "pid", product, manufacturer, usagePage, usage
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +236,8 @@ public struct HIDMatch: Codable, Equatable, Sendable {
         productID = try hexID(.productID)
         product = try c.decodeIfPresent(String.self, forKey: .product)
         try decoder.check(product?.isEmpty != true, "must not be empty", at: CodingKeys.product)
+        manufacturer = try c.decodeIfPresent(String.self, forKey: .manufacturer)
+        try decoder.check(manufacturer?.isEmpty != true, "must not be empty", at: CodingKeys.manufacturer)
         usagePage = try usageNumber(.usagePage)
         usage = try usageNumber(.usage)
         try decoder.check((usagePage == nil) == (usage == nil), "usagePage and usage belong together")
@@ -213,6 +252,7 @@ public struct HIDMatch: Codable, Equatable, Sendable {
         try c.encode(formatHex(vendorID, digits: 4), forKey: .vendorID)
         try c.encode(formatHex(productID, digits: 4), forKey: .productID)
         try c.encodeIfPresent(product, forKey: .product)
+        try c.encodeIfPresent(manufacturer, forKey: .manufacturer)
         try c.encodeIfPresent(usagePage, forKey: .usagePage)
         try c.encodeIfPresent(usage, forKey: .usage)
     }

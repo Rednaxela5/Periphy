@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "not-reported-without-reason",
+  "name": "Test Controller",
+  "brand": "Test",
+  "type": "controller",
+  "status": "untested",
+  "access": "read-only",
+  "connections": {
+    "receiver": {
+      "match": {
+        "vid": "0x057E",
+        "pid": "0x2009",
+        "product": "Pro Controller",
+        "manufacturer": "Zikway"
+      },
+      "battery": "not-reported"
+    },
+    "bluetooth": {
+      "match": {
+        "nameContains": "Nova Lite"
+      },
+      "battery": "gamecontroller"
+    }
+  }
+}

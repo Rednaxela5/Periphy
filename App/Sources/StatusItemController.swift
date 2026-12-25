@@ -12,9 +12,8 @@ final class StatusItemController: NSObject {
     private let model: AppModel
     private var subscriptions: Set<AnyCancellable> = []
 
-    /// The device sections at the top of the menu, each with a separator below it.
-    private var deviceRows: [[InfoRow]] = []
-    private var deviceItems: [NSMenuItem] { menu.items.prefix { $0 !== fixedStart }.map { $0 } }
+    /// The device rows at the top of the menu, below the header.
+    private var deviceRows: [DeviceRow] = []
 
     // Shown only while macOS refuses access.
     private let inputMonitoringRow = NSMenuItem(title: "Allow Input Monitoring…",
@@ -24,9 +23,6 @@ final class StatusItemController: NSObject {
     private let bluetoothNote = InfoRow(.detail)
     private let accessSeparator = NSMenuItem.separator()
     private let logRow = NSMenuItem(title: "Open Report Log", action: #selector(openReportLog), keyEquivalent: "")
-
-    /// The first row below the devices.
-    private var fixedStart: NSMenuItem { inputMonitoringRow }
 
     #if DEBUG
     private let demo: DemoMode
@@ -40,7 +36,9 @@ final class StatusItemController: NSObject {
         super.init()
 
         let quit = NSMenuItem(title: "Quit Periphy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.items = [inputMonitoringRow, inputMonitoringNote, bluetoothRow, bluetoothNote, accessSeparator,
+        let header = InfoRow(.heading)
+        header.show("Devices")
+        menu.items = [header, .separator(), inputMonitoringRow, inputMonitoringNote, bluetoothRow, bluetoothNote, accessSeparator,
                       logRow, .separator()]
         inputMonitoringNote.show("macOS needs your OK before Periphy can read the dongle.")
         bluetoothNote.show("macOS needs your OK before Periphy can read Bluetooth devices.")
@@ -83,35 +81,49 @@ final class StatusItemController: NSObject {
             button.title = primary.title.isEmpty ? "" : " \(primary.title)"
             button.setAccessibilityLabel("Periphy, \(primary.name), \(primary.battery)")
         }
-        let sections = status.devices.map(Self.rows)
-        // Rows are kept while their number stays the same, so an open menu does not flicker.
-        if deviceRows.map({ $0.map(\.style) }) != sections.map({ $0.map(\.style) }) {
-            rebuild(sections.map { $0.map(\.style) })
-        }
-        for (rows, section) in zip(deviceRows, sections) {
-            for (row, content) in zip(rows, section) { row.show(content.text) }
+        // Rows are kept while the devices stay the same, so an open menu does not flicker.
+        if deviceRows.map(\.id) != status.devices.map(\.id) { rebuild(status.devices.map(\.id)) }
+        for (row, device) in zip(deviceRows, status.devices) {
+            row.show(device.status, image: icon.image(for: device.status.icon, type: device.status.type))
         }
     }
 
-    private func rebuild(_ sections: [[InfoRow.Style]]) {
-        for item in deviceItems { menu.removeItem(item) }
-        deviceRows = sections.map { $0.map { InfoRow($0) } }
-        var index = 0
-        for rows in deviceRows {
-            for item in rows as [NSMenuItem] + [.separator()] {
-                menu.insertItem(item, at: index)
-                index += 1
-            }
-        }
+    /// Reuses the rows of devices that are still there.
+    private func rebuild(_ ids: [String]) {
+        let old = Dictionary(uniqueKeysWithValues: deviceRows.map { ($0.id, $0) })
+        for row in deviceRows { menu.removeItem(row) }
+        deviceRows = ids.map { old[$0] ?? DeviceRow(id: $0) }
+        for (index, row) in deviceRows.enumerated() { menu.insertItem(row, at: index + 1) }
+    }
+}
+
+/// One device in the menu, with its details in a submenu.
+@MainActor
+private final class DeviceRow: NSMenuItem {
+    let id: String
+
+    private var lines: [InfoRow] = []
+
+    init(id: String) {
+        self.id = id
+        super.init(title: "", action: nil, keyEquivalent: "")
+        submenu = NSMenu()
     }
 
-    private static func rows(for device: StatusText) -> [(style: InfoRow.Style, text: String)] {
-        let rows: [(InfoRow.Style, String?)] = [
-            (.heading, device.name), (.detail, device.id),
-            (.primary, device.battery), (.detail, device.updated), (.detail, device.dpi),
-            (.primary, device.connection), (.detail, device.dongle),
-        ]
-        return rows.compactMap { style, text in text.map { (style, $0) } }
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("not used")
+    }
+
+    func show(_ status: StatusText, image new: NSImage) {
+        if title != status.row { title = status.row }
+        if image !== new { image = new }
+        let styles = status.details.map { $0.isPrimary ? InfoRow.Style.primary : .detail }
+        if lines.map(\.style) != styles {
+            lines = styles.map { InfoRow($0) }
+            submenu?.items = lines
+        }
+        for (line, detail) in zip(lines, status.details) { line.show(detail.text) }
     }
 }
 

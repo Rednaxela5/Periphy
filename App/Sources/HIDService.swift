@@ -25,7 +25,7 @@ final class HIDService {
 
     private struct Device {
         let link: Link
-        /// The interface to listen to. Nil for wired devices.
+        /// The interface to listen to. Nil for wired devices and dongles that report nothing.
         let match: HIDMatch?
         var listener: Listener?
         var lastError: IOReturn = kIOReturnSuccess
@@ -49,7 +49,8 @@ final class HIDService {
     private var paused = false
 
     init(profiles: [Profile], onEvent: @escaping (Event) -> Void) {
-        matcher = DeviceMatcher(profiles: profiles)
+        // Game controllers are left to `ControllerService`. Their interfaces must never be opened.
+        matcher = DeviceMatcher(profiles: profiles.filter { $0.type != .controller })
         self.onEvent = onEvent
     }
 
@@ -104,16 +105,19 @@ final class HIDService {
         guard devices[device] == nil, let interface = Self.interface(of: device) else { return }
         let name = IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String
         for connection in [ConnectionKind.receiver, .usb] {
+            let manufacturer = IOHIDDeviceGetProperty(device, kIOHIDManufacturerKey as CFString) as? String
             let found = matcher.matches(for: DeviceDescription(
                 connection: connection, vendorID: interface.vendorID, productID: interface.productID,
-                usagePage: interface.primary.page, usage: interface.primary.usage, name: name))
+                usagePage: interface.primary.page, usage: interface.primary.usage, name: name,
+                manufacturer: manufacturer))
             guard let profile = found.first else { continue }
             guard found.count == 1 else {
                 logger.error("Ignored a device that fits \(found.count) profiles")
                 continue
             }
+            let receiver = connection == .receiver ? profile.connections.receiver : nil
             devices[device] = Device(link: Link(profileID: profile.id, connection: connection),
-                                     match: connection == .receiver ? profile.connections.receiver?.match : nil)
+                                     match: receiver?.battery == nil ? receiver?.match : nil)
             open(device)
             return
         }

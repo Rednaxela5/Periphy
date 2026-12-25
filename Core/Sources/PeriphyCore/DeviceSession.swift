@@ -10,7 +10,7 @@ public struct DeviceSession: Sendable, Identifiable {
     public private(set) var donglePresent = false
     public private(set) var wiredPresent = false
 
-    private let name: String
+    let name: String
     private let parser: MessageParser?
     private var bluetooth: BluetoothReading?
 
@@ -24,12 +24,14 @@ public struct DeviceSession: Sendable, Identifiable {
     }
 
     /// A Bluetooth device without a profile.
-    init(id: String, bluetooth reading: BluetoothReading) {
+    init(id: String, bluetooth reading: BluetoothReading, warnedLow: Bool = false) {
         self.id = id
         profile = nil
         type = reading.type
         name = reading.name ?? "Bluetooth device"
-        state = BatteryState()
+        var saved = BatteryState.Saved()
+        saved.warnedLow = warnedLow
+        state = BatteryState(saved: saved)
         parser = nil
     }
 

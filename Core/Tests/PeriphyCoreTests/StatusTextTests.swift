@@ -17,7 +17,7 @@ final class StatusTextTests: XCTestCase {
         let status = text([], dongle: false)
         XCTAssertEqual(status.icon, .waiting)
         XCTAssertEqual(status.title, "–")
-        XCTAssertEqual(status.name, "Mouse: not connected")
+        XCTAssertEqual(status.name, "Mouse (not connected)")
         XCTAssertEqual(status.id, "ID —")
         XCTAssertEqual(status.battery, "Battery: waiting for a reading")
         XCTAssertEqual(status.updated, "Updated: never")
@@ -38,6 +38,12 @@ final class StatusTextTests: XCTestCase {
         XCTAssertEqual(status.dpi, "DPI: 1200 (stage 3)")
         XCTAssertEqual(status.connection, "Connection: wireless (2.4GHz)")
         XCTAssertEqual(status.dongle, "Dongle: connected")
+        XCTAssertEqual(status.row, "AJAZZ AJ179 V2 MAX   74%")
+        XCTAssertEqual(status.details.map(\.text), [
+            "ID 249A:5C2F · via 2.4GHz receiver", "Battery: 74%", "Updated: 5 min ago", "DPI: 1200 (stage 3)",
+            "Connection: wireless (2.4GHz)", "Dongle: connected",
+        ])
+        XCTAssertEqual(status.details.map(\.isPrimary), [false, true, false, false, true, false])
     }
 
     func testAsleepKeepsTheLevel() {
@@ -52,6 +58,7 @@ final class StatusTextTests: XCTestCase {
         let status = text([.wiredPresent(true)], device: device, after: 3900)
         XCTAssertEqual(status.icon, .charging(level: nil))
         XCTAssertEqual(status.title, "")
+        XCTAssertEqual(status.value, "charging")
         XCTAssertEqual(status.id, "ID 248A:5D2E · USB-C")
         XCTAssertEqual(status.battery, "Battery: charging for 1 h 5 min")
         XCTAssertEqual(status.connection, "Connection: wired (USB-C), charging")

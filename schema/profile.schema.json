@@ -34,7 +34,13 @@
     "samples": { "type": "array", "items": { "$ref": "#/$defs/sample" } }
   },
   "if": {
-    "properties": { "connections": { "type": "object", "required": ["receiver"] } },
+    "properties": {
+      "connections": {
+        "type": "object",
+        "required": ["receiver"],
+        "properties": { "receiver": { "type": "object", "required": ["messages"] } }
+      }
+    },
     "required": ["connections"]
   },
   "then": {
@@ -59,6 +65,10 @@
         "vid": { "$ref": "#/$defs/hexID" },
         "pid": { "$ref": "#/$defs/hexID" },
         "product": { "$ref": "#/$defs/text" },
+        "manufacturer": {
+          "description": "The USB manufacturer name. If given, the device must report the same one. Tells apart devices that share IDs.",
+          "$ref": "#/$defs/text"
+        },
         "usagePage": { "$ref": "#/$defs/usageNumber" },
         "usage": { "$ref": "#/$defs/usageNumber" }
       },
@@ -78,13 +88,19 @@
       }
     },
     "receiver": {
+      "description": "Either a dongle that sends battery messages, or one that never passes the level on (battery: not-reported).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["match", "messages"],
+      "required": ["match"],
       "properties": {
-        "match": {
-          "allOf": [{ "$ref": "#/$defs/hidMatch" }],
-          "required": ["usagePage", "usage"]
+        "match": { "$ref": "#/$defs/hidMatch" },
+        "battery": {
+          "description": "not-reported: the dongle never passes the real level on. It is never opened, so it has no usage and no messages.",
+          "const": "not-reported"
+        },
+        "reason": {
+          "description": "Shown in the menu to explain why there is no level.",
+          "$ref": "#/$defs/text"
         },
         "messages": {
           "description": "The first rule whose \"when\" fits a message is used.",
@@ -96,6 +112,22 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "enum": ["chargingReportsFull", "ignoreFirstFullAfterUnplug", "offlineRepeatsLastValues"] }
+        }
+      },
+      "if": { "required": ["battery"] },
+      "then": {
+        "required": ["reason"],
+        "properties": {
+          "match": { "properties": { "usagePage": false, "usage": false } },
+          "messages": false,
+          "quirks": false
+        }
+      },
+      "else": {
+        "required": ["messages"],
+        "properties": {
+          "match": { "required": ["usagePage", "usage"] },
+          "reason": false
         }
       }
     },
@@ -120,8 +152,8 @@
           "properties": { "nameContains": { "type": "string", "minLength": 3 } }
         },
         "battery": {
-          "description": "standard: battery service 0x180F, level characteristic 0x2A19.",
-          "const": "standard"
+          "description": "standard: battery service 0x180F, level characteristic 0x2A19. gamecontroller: read through Apple's GameController framework.",
+          "enum": ["standard", "gamecontroller"]
         }
       }
     },

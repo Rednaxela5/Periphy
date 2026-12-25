@@ -36,6 +36,13 @@ The prototype is the source of truth for behavior. If it disagrees with
 - Messages sent over the USB cable are not read. The cable only means charging.
 - A cable removed while the app was closed ends charging at the next launch.
 
+Agreed differences for game controllers (`ControllerRules`):
+
+- Only USB gamepads are counted. macOS lists Bluetooth controllers as gamepads too.
+- A controller on Bluetooth is never taken for a receiver, even while charging at 100%.
+- A controller charging over USB below 100% is one entry, without an extra receiver.
+- 0% in an unknown state is GameController's default, not a reading.
+
 - `ajazz_battery.py`: menu bar app for the mouse.
 - `periphy_prototype.py`: newer version with game controllers and the device list.
 - `ajazz_listen.py`: read-only listener for the dongle.
@@ -101,6 +108,12 @@ Quirks:
 reported over the receiver", never that value. Bluetooth gives the real level.
 See `docs/PROJECT_FACTS.md` for the detection rules.
 
+`ControllerService` reads batteries every 5 seconds and counts USB gamepads with
+an `IOHIDManager` that is never opened. The rules are in `ControllerRules`.
+Controllers are not tied to a profile's `DeviceSession`, because several can be the
+same model. Their profiles only supply the reason text shown for a receiver.
+`HIDService` skips every profile of type "controller".
+
 ## Build and test
 
 Core (XCTest needs Xcode's tools, the Command Line Tools do not include it):
@@ -132,6 +145,10 @@ The build copies `profiles/` into the app.
 `HIDService` never opens the HID manager, only single interfaces that
 `HIDPolicy.mayOpen` allows. Opening the AJ179 vendor interface needs no Input
 Monitoring permission (macOS 26). Do not request it.
+
+`DeviceList` sends a low battery notice once per device, and again only after its
+level has been above the threshold. `AppModel.notices` publishes them. Nothing
+shows them yet; low batteries are written to the system log.
 
 `BluetoothService` reads every connected device with the battery service, except
 game controllers (rule 3). A name that fits one profile joins that profile's
