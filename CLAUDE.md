@@ -133,6 +133,11 @@ The build copies `profiles/` into the app.
 `HIDPolicy.mayOpen` allows. Opening the AJ179 vendor interface needs no Input
 Monitoring permission (macOS 26). Do not request it.
 
+`BluetoothService` reads every connected device with the battery service, except
+game controllers (rule 3). A name that fits one profile joins that profile's
+device; the rules are in `DeviceList`. macOS may ask for the Bluetooth permission
+again after a rebuild, because the app is signed ad hoc.
+
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
 one old file) and `~/Library/Application Support/Periphy/state-<profile id>.json`.
 

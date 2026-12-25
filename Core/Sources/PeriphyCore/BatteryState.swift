@@ -53,6 +53,13 @@ public struct BatteryState: Equatable, Sendable {
         var stage: Int?
 
         public init() {}
+
+        /// True if only the time of the last reading differs, so saving it can wait.
+        public func isSameApartFromTime(as other: Saved) -> Bool {
+            var copy = self
+            copy.updatedAt = other.updatedAt
+            return copy == other
+        }
     }
 
     public static let defaultChargeReminderHours = 2.0

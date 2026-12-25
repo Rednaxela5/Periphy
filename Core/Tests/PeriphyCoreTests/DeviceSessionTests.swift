@@ -38,17 +38,4 @@ final class DeviceSessionTests: XCTestCase {
         XCTAssertEqual(status.connection, "Connection: waiting for the mouse")
         XCTAssertEqual(status.dongle, "Dongle: not found")
     }
-
-    func testCurrentPrefersConnectedThenNewest() throws {
-        let receiver = #"{"receiver": {"match": {"vid": "0x0001", "pid": "0x0001", "usagePage": 1, "usage": 0}, "#
-            + #""messages": [{"kind": "battery", "when": {"0": "0xC0"}, "battery": {"format": "percent", "byte": 1}}]}}"#
-        var a = DeviceSession(profile: try makeProfile(id: "a", connections: receiver))
-        var b = DeviceSession(profile: try makeProfile(id: "b", connections: receiver))
-        XCTAssertNil(DeviceSession.current(of: []))
-        XCTAssertEqual(DeviceSession.current(of: [a, b])?.profile.id, "a")
-        _ = b.receive(bytes("c0 32"), at: start)
-        XCTAssertEqual(DeviceSession.current(of: [a, b])?.profile.id, "b")
-        _ = a.setPresent(.receiver, true, at: start)
-        XCTAssertEqual(DeviceSession.current(of: [a, b])?.profile.id, "a")
-    }
 }

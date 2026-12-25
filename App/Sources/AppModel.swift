@@ -2,31 +2,49 @@ import Foundation
 import os
 import PeriphyCore
 
-/// Holds the supported devices, keeps their state on disk and publishes what the menu bar item shows.
+/// What the menu bar item shows.
+struct MenuStatus: Equatable {
+    /// The device in the menu bar.
+    var primary: StatusText
+    /// Every device in the menu.
+    var devices: [StatusText]
+}
+
+/// Holds the devices, keeps their state on disk and publishes what the menu bar item shows.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var status: StatusText
+    @Published private(set) var status: MenuStatus
     /// True while macOS refuses to let the app read a dongle.
-    @Published private(set) var accessDenied = false
+    @Published private(set) var inputMonitoringDenied = false
+    @Published private(set) var bluetoothDenied = false
 
     let log: ReportLog
 
-    /// Shown instead of the real device while set. The real one keeps being read and saved.
-    var demo: ((Date) -> StatusText)? {
+    /// Shown instead of the real devices while set. The real ones keep being read and saved.
+    var demo: ((Date) -> MenuStatus)? {
         didSet { refresh() }
     }
 
+    /// Bluetooth levels can arrive every few seconds. An unchanged one is saved this often.
+    private static let saveSeconds: TimeInterval = 60
+
+    private let profiles: [Profile]
     private let store: StateStore
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "model")
-    private var sessions: [DeviceSession]
+    private var list: DeviceList
+    private var onDisk: [String: (saved: BatteryState.Saved, date: Date)] = [:]
     private var hid: HIDService?
+    private var bluetooth: BluetoothService?
     private var timer: Timer?
 
     init(profiles: [Profile], store: StateStore, log: ReportLog) {
+        self.profiles = profiles
         self.store = store
         self.log = log
-        sessions = profiles.map { DeviceSession(profile: $0, saved: store.load(profileID: $0.id) ?? .init()) }
-        status = Self.status(of: sessions, at: Date())
+        let now = Date()
+        list = DeviceList(profiles: profiles) { store.load(profileID: $0) }
+        status = Self.status(of: list, at: now)
+        for session in list.sessions { onDisk[session.id] = (session.state.saved, now) }
     }
 
     /// The model used by the app: bundled profiles and the user's Library folders.
@@ -48,9 +66,12 @@ final class AppModel: ObservableObject {
     }
 
     func start() {
-        let hid = HIDService(profiles: sessions.map(\.profile)) { [weak self] in self?.handle($0) }
+        let hid = HIDService(profiles: profiles) { [weak self] in self?.handle($0) }
         self.hid = hid
         hid.start()
+        let bluetooth = BluetoothService { [weak self] in self?.handle($0) }
+        self.bluetooth = bluetooth
+        bluetooth.start()
 
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -60,53 +81,82 @@ final class AppModel: ObservableObject {
         self.timer = timer
     }
 
+    /// Call before the app quits.
+    func stop() {
+        save(at: Date(), everything: true)
+    }
+
+    // The notices the list returns become notifications in a later version.
+
     func handle(_ event: HIDService.Event) {
         let now = Date()
         switch event {
         case .presence(let id, let connection, let present):
-            update(id) { $0.setPresent(connection, present, at: now) }
+            _ = list.update(id) { $0.setPresent(connection, present, at: now) }
         case .report(let id, let bytes):
             do {
                 try log.append(source: "dongle", bytes: bytes, at: now)
             } catch {
                 logger.error("Could not write the report log: \(error.localizedDescription, privacy: .public)")
             }
-            update(id) { $0.receive(bytes, at: now) }
+            _ = list.update(id) { $0.receive(bytes, at: now) }
         case .accessDenied(let denied):
-            accessDenied = denied
+            inputMonitoringDenied = denied
         }
+        save(at: now)
+        refresh()
+    }
+
+    func handle(_ event: BluetoothService.Event) {
+        let now = Date()
+        switch event {
+        case .reading(let reading):
+            _ = list.bluetooth(reading, at: now)
+        case .gone(let peripheralID):
+            _ = list.bluetoothGone(peripheralID: peripheralID, at: now)
+        case .accessDenied(let denied):
+            bluetoothDenied = denied
+        }
+        save(at: now)
         refresh()
     }
 
     private func tick() {
         let now = Date()
-        for session in sessions { update(session.profile.id) { $0.tick(at: now) } }
+        for session in list.sessions { _ = list.update(session.id) { $0.tick(at: now) } }
+        save(at: now)
         refresh()
     }
 
-    /// Changes one device and saves it if there is something new to keep.
-    private func update(_ id: String, _ change: (inout DeviceSession) -> [BatteryState.Notice]) {
-        guard let index = sessions.firstIndex(where: { $0.profile.id == id }) else { return }
-        let before = sessions[index].state.saved
-        // The returned notices become notifications in a later version.
-        _ = change(&sessions[index])
-        let after = sessions[index].state.saved
-        guard after != before else { return }
-        do {
-            try store.save(after, profileID: id)
-        } catch {
-            logger.error("Could not save the state: \(error.localizedDescription, privacy: .public)")
+    /// Saves the devices with a profile that changed. If only the time of the last reading is new,
+    /// that waits until the previous save is a minute old.
+    private func save(at now: Date, everything: Bool = false) {
+        for session in list.sessions where session.profile != nil {
+            let saved = session.state.saved
+            if let last = onDisk[session.id] {
+                if saved == last.saved { continue }
+                let age = now.timeIntervalSince(last.date)
+                if !everything, saved.isSameApartFromTime(as: last.saved), (0..<Self.saveSeconds).contains(age) { continue }
+            }
+            do {
+                try store.save(saved, profileID: session.id)
+            } catch {
+                logger.error("Could not save the state: \(error.localizedDescription, privacy: .public)")
+            }
+            // Also after an error, so a full disk is not tried again every two seconds.
+            onDisk[session.id] = (saved, now)
         }
     }
 
     private func refresh() {
         let now = Date()
-        let new = demo?(now) ?? Self.status(of: sessions, at: now)
+        let new = demo?(now) ?? Self.status(of: list, at: now)
         if new != status { status = new }
     }
 
-    private static func status(of sessions: [DeviceSession], at now: Date) -> StatusText {
-        DeviceSession.current(of: sessions)?.status(at: now)
-            ?? StatusText(display: BatteryState().display, device: nil, donglePresent: false, now: now)
+    private static func status(of list: DeviceList, at now: Date) -> MenuStatus {
+        let empty = StatusText(display: BatteryState().display, device: nil, donglePresent: false, now: now)
+        let devices = list.visible.map { $0.status(at: now) }
+        return MenuStatus(primary: list.primary?.status(at: now) ?? empty, devices: devices.isEmpty ? [empty] : devices)
     }
 }

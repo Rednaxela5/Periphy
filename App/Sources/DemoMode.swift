@@ -5,7 +5,7 @@ import PeriphyCore
 /// Fake states for checking the icon and menu without hardware.
 /// They go through the real `BatteryState`, so its rules apply.
 enum DemoState: CaseIterable {
-    case wireless, low, wired, asleep, waiting, bluetooth
+    case wireless, low, wired, asleep, waiting, bluetooth, twoDevices
 
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum DemoState: CaseIterable {
         case .asleep: return "Asleep, 74%"
         case .waiting: return "Waiting for a Reading"
         case .bluetooth: return "Bluetooth, 62%"
+        case .twoDevices: return "Mouse and Keyboard"
         }
     }
 
@@ -39,7 +40,7 @@ enum DemoState: CaseIterable {
         }
         send(.message(.dpi(dpi: 1200, stage: 3)))
         switch self {
-        case .wireless:
+        case .wireless, .twoDevices:
             send(reading(79))
         case .low:
             send(reading(15))
@@ -57,6 +58,22 @@ enum DemoState: CaseIterable {
             send(.bluetoothLevel(62))
         }
         return state
+    }
+
+    /// Made once, so the ages in it grow like real ones.
+    func status(from start: Date) -> (Date) -> MenuStatus {
+        let display = batteryState(at: start).display
+        var keyboard = BatteryState()
+        _ = keyboard.apply(.bluetoothLevel(35), at: start)
+        let keyboardDisplay = keyboard.display
+        return { now in
+            let mouse = StatusText(display: display, device: device, donglePresent: self != .bluetooth, now: now)
+            guard self == .twoDevices else { return MenuStatus(primary: mouse, devices: [mouse]) }
+            let other = StatusText(display: keyboardDisplay, type: .keyboard,
+                                   device: .init(connection: .bluetooth, name: "Demo Keyboard"),
+                                   donglePresent: nil, showsDPI: false, now: now)
+            return MenuStatus(primary: other, devices: [mouse, other])
+        }
     }
 }
 
@@ -94,14 +111,7 @@ final class DemoMode: NSObject {
 
     func show(_ state: DemoState?) {
         current = state
-        if let state {
-            let display = state.batteryState(at: Date()).display
-            model.demo = { now in
-                StatusText(display: display, device: state.device, donglePresent: state != .bluetooth, now: now)
-            }
-        } else {
-            model.demo = nil
-        }
+        model.demo = state?.status(from: Date())
         for (rowState, row) in stateRows { row.state = rowState == state ? .on : .off }
     }
 

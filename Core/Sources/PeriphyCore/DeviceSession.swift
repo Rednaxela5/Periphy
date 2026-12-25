@@ -1,18 +1,36 @@
 import Foundation
 
-/// One supported device: its profile, its battery state and which of its USB connections are present.
-public struct DeviceSession: Sendable {
-    public let profile: Profile
+/// One device: its battery state and how it is connected now.
+/// It has a profile, or is a Bluetooth device that needs none.
+public struct DeviceSession: Sendable, Identifiable {
+    public let id: String
+    public let profile: Profile?
+    public let type: DeviceType?
     public private(set) var state: BatteryState
     public private(set) var donglePresent = false
     public private(set) var wiredPresent = false
 
+    private let name: String
     private let parser: MessageParser?
+    private var bluetooth: BluetoothReading?
 
     public init(profile: Profile, saved: BatteryState.Saved = .init()) {
+        id = profile.id
         self.profile = profile
+        type = profile.type
+        name = profile.name
         state = BatteryState(profile: profile, saved: saved)
         parser = profile.connections.receiver.map(MessageParser.init)
+    }
+
+    /// A Bluetooth device without a profile.
+    init(id: String, bluetooth reading: BluetoothReading) {
+        self.id = id
+        profile = nil
+        type = reading.type
+        name = reading.name ?? "Bluetooth device"
+        state = BatteryState()
+        parser = nil
     }
 
     /// `kind` is `.receiver` or `.usb`. Bluetooth has readings instead of presence.
@@ -29,6 +47,12 @@ public struct DeviceSession: Sendable {
         }
     }
 
+    /// A Bluetooth reading, or nil when the device leaves Bluetooth.
+    public mutating func setBluetooth(_ reading: BluetoothReading?, at now: Date) -> [BatteryState.Notice] {
+        bluetooth = reading
+        return state.apply(.bluetoothLevel(reading?.level), at: now)
+    }
+
     /// A raw message from the dongle's vendor interface.
     public mutating func receive(_ bytes: [UInt8], at now: Date) -> [BatteryState.Notice] {
         guard let parser else { return [] }
@@ -39,31 +63,36 @@ public struct DeviceSession: Sendable {
         state.apply(.tick, at: now)
     }
 
+    public var isConnected: Bool { device != nil }
+
+    /// Whether there is anything to show: it is connected, or was seen before.
+    public var isKnown: Bool { isConnected || state.saved != .init() }
+
     public func status(at now: Date) -> StatusText {
-        StatusText(display: state.display, device: device,
-                   rememberedName: state.saved == .init() ? nil : profile.name,
-                   donglePresent: donglePresent, now: now)
+        StatusText(display: state.display, type: type, device: device,
+                   rememberedName: state.saved == .init() ? nil : name,
+                   donglePresent: profile?.connections.receiver == nil ? nil : donglePresent,
+                   showsDPI: profile?.reportsDPI ?? false, now: now)
     }
 
-    /// The connection in use. The profile's name is used, because dongles often have a generic one.
+    /// The connection in use: wired first, then Bluetooth, then the dongle.
+    /// The profile's name is used, because dongles often have a generic one.
     private var device: ConnectedDevice? {
         func device(_ kind: ConnectionKind, _ match: HIDMatch?) -> ConnectedDevice? {
-            match.map { .init(connection: kind, name: profile.name, vendorID: $0.vendorID, productID: $0.productID) }
+            match.map { .init(connection: kind, name: name, vendorID: $0.vendorID, productID: $0.productID) }
         }
-        if wiredPresent { return device(.usb, profile.connections.usb?.match) }
-        if donglePresent { return device(.receiver, profile.connections.receiver?.match) }
+        if wiredPresent { return device(.usb, profile?.connections.usb?.match) }
+        if let bluetooth {
+            return .init(connection: .bluetooth, name: name,
+                         vendorID: bluetooth.vendorID, productID: bluetooth.productID)
+        }
+        if donglePresent { return device(.receiver, profile?.connections.receiver?.match) }
         return nil
     }
+}
 
-    /// The device to show: a connected one first, then the one updated last.
-    public static func current(of sessions: [DeviceSession]) -> DeviceSession? {
-        func rank(_ session: DeviceSession) -> (Int, Date) {
-            (session.device == nil ? 0 : 1, session.state.saved.updatedAt ?? .distantPast)
-        }
-        // On a tie the first one wins, so the choice does not change by itself.
-        return sessions.reduce(nil as DeviceSession?) { best, next in
-            guard let best else { return next }
-            return rank(next) > rank(best) ? next : best
-        }
+private extension Profile {
+    var reportsDPI: Bool {
+        connections.receiver?.messages.contains { if case .dpi = $0 { return true } else { return false } } ?? false
     }
 }

@@ -8,6 +8,8 @@ final class InfoRow: NSMenuItem {
         case heading, primary, detail
     }
 
+    let style: Style
+
     private let label = NSTextField(labelWithString: "")
 
     /// Lines the text up with the normal rows, which moved in macOS 26.
@@ -17,6 +19,7 @@ final class InfoRow: NSMenuItem {
     }()
 
     init(_ style: Style) {
+        self.style = style
         super.init(title: "", action: nil, keyEquivalent: "")
         let size = NSFont.menuFont(ofSize: 0).pointSize
         switch style {

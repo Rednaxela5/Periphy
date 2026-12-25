@@ -136,7 +136,9 @@ Matching rules:
 
 - Native Swift app, macOS 13 or later, menu bar only (no Dock icon).
 - Menu bar icon: a circular battery ring with an SF Symbol inside (mouse, or a bolt while charging), drawn as a template image. No emoji. The center symbol matches the device type: computermouse.fill, keyboard.fill, headphones or gamecontroller.fill.
-- The menu lists every device (mice, game controllers, other Bluetooth devices) as a row with its own ring, its name and battery, and a submenu of details (ID, battery, last update, DPI, connection). The menu bar icon shows the device with the lowest real battery.
+- The menu lists every device (mice, game controllers, other Bluetooth devices) in its own section with its name, ID, battery, last update and connection, plus DPI and dongle where they apply.
+- The menu bar icon shows the connected device with the lowest real battery. Without one it shows a charging device, then the last known level.
+- Bluetooth devices without a profile are listed only while connected, and their level is not saved.
 - Bluetooth battery works without a profile; 2.4GHz needs a profile; wired shows charging. Game controllers use Apple’s GameController framework.
 - Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
 - Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.

@@ -15,7 +15,7 @@ public struct ConnectedDevice: Equatable, Sendable {
     }
 }
 
-/// Everything the menu bar item shows, worked out from the battery state.
+/// Everything shown about one device, worked out from its battery state.
 /// The wording follows `reference/python/ajazz_battery.py`.
 public struct StatusText: Equatable, Sendable {
     public enum Icon: Hashable, Sendable {
@@ -28,19 +28,25 @@ public struct StatusText: Equatable, Sendable {
     }
 
     public let icon: Icon
+    /// Decides the symbol in the ring. Nil if the kind of device is not known.
+    public let type: DeviceType?
     /// Text next to the icon. Empty while charging without a real level.
     public let title: String
     public let name: String
     public let id: String
     public let battery: String
     public let updated: String
-    public let dpi: String
+    /// Nil for devices that never report it.
+    public let dpi: String?
     public let connection: String
-    public let dongle: String
+    /// Nil for devices without a dongle.
+    public let dongle: String?
 
     /// `rememberedName` is shown while a device seen before is not connected.
-    public init(display: BatteryState.Display, device: ConnectedDevice?, rememberedName: String? = nil,
-                donglePresent: Bool, now: Date) {
+    /// `donglePresent` is nil for a device without a dongle.
+    public init(display: BatteryState.Display, type: DeviceType? = .mouse, device: ConnectedDevice?,
+                rememberedName: String? = nil, donglePresent: Bool?, showsDPI: Bool = true, now: Date) {
+        self.type = type
         if display.charging {
             icon = .charging(level: display.level)
             title = display.level.map { "\($0)%" } ?? ""
@@ -60,7 +66,9 @@ public struct StatusText: Equatable, Sendable {
         name = device?.name ?? rememberedName ?? "Mouse: not connected"
         id = device.map(Self.idText) ?? "ID —"
         updated = "Updated: " + (display.updatedAt.map { Self.age(of: $0, at: now) } ?? "never")
-        if let value = display.dpi {
+        if !showsDPI {
+            dpi = nil
+        } else if let value = display.dpi {
             dpi = "DPI: \(value)" + (display.stage.map { " (stage \($0))" } ?? "")
         } else {
             dpi = "DPI: unknown"
@@ -72,7 +80,7 @@ public struct StatusText: Equatable, Sendable {
         case .wirelessAsleep: connection = "Connection: wireless, mouse asleep"
         case .none: connection = "Connection: waiting for the mouse"
         }
-        dongle = donglePresent ? "Dongle: connected" : "Dongle: not found"
+        dongle = donglePresent.map { $0 ? "Dongle: connected" : "Dongle: not found" }
     }
 
     private static func idText(_ device: ConnectedDevice) -> String {

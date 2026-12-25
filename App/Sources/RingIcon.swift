@@ -7,25 +7,42 @@ import PeriphyCore
 final class RingIcon {
     private static let size: CGFloat = 18
     private static let line: CGFloat = 2
-    private static let symbolSize: CGFloat = 8
+    /// Wide symbols are smaller, so they stay clear of the ring.
+    private static let symbolSizes: [String: CGFloat] = ["keyboard.fill": 6.5, "gamecontroller.fill": 6, "circle.fill": 4]
 
-    private var cache: [StatusText.Icon: NSImage] = [:]
+    private struct Key: Hashable {
+        let icon: StatusText.Icon
+        let type: DeviceType?
+    }
 
-    func image(for icon: StatusText.Icon) -> NSImage {
-        if let image = cache[icon] { return image }
+    private var cache: [Key: NSImage] = [:]
+
+    func image(for icon: StatusText.Icon, type: DeviceType?) -> NSImage {
+        let key = Key(icon: icon, type: type)
+        if let image = cache[key] { return image }
         let image: NSImage
         switch icon {
-        case .level(let level): image = Self.draw(level: level, symbol: "computermouse.fill")
+        case .level(let level): image = Self.draw(level: level, symbol: Self.symbol(for: type))
         case .charging(let level): image = Self.draw(level: level ?? 100, symbol: "bolt.fill")
-        case .waiting: image = Self.draw(level: 0, symbol: "computermouse.fill")
+        case .waiting: image = Self.draw(level: 0, symbol: Self.symbol(for: type))
         }
-        cache[icon] = image
+        cache[key] = image
         return image
+    }
+
+    private static func symbol(for type: DeviceType?) -> String {
+        switch type {
+        case .mouse?: return "computermouse.fill"
+        case .keyboard?: return "keyboard.fill"
+        case .headset?: return "headphones"
+        case .controller?: return "gamecontroller.fill"
+        case nil: return "circle.fill"
+        }
     }
 
     private static func draw(level: Int, symbol name: String) -> NSImage {
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: symbolSize, weight: .semibold))
+            .withSymbolConfiguration(.init(pointSize: symbolSizes[name] ?? 8, weight: .semibold))
 
         // The handler runs again for every screen scale, so the icon stays sharp.
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in

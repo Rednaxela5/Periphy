@@ -12,20 +12,21 @@ final class StatusItemController: NSObject {
     private let model: AppModel
     private var subscriptions: Set<AnyCancellable> = []
 
-    private let nameRow = InfoRow(.heading)
-    private let idRow = InfoRow(.detail)
-    private let batteryRow = InfoRow(.primary)
-    private let updatedRow = InfoRow(.detail)
-    private let dpiRow = InfoRow(.detail)
-    private let connectionRow = InfoRow(.primary)
-    private let dongleRow = InfoRow(.detail)
+    /// The device sections at the top of the menu, each with a separator below it.
+    private var deviceRows: [[InfoRow]] = []
+    private var deviceItems: [NSMenuItem] { menu.items.prefix { $0 !== fixedStart }.map { $0 } }
 
-    // Shown only while macOS refuses access to the dongle.
-    private let accessRow = NSMenuItem(title: "Allow Input Monitoring…", action: #selector(openInputMonitoring),
-                                       keyEquivalent: "")
-    private let accessNote = InfoRow(.detail)
+    // Shown only while macOS refuses access.
+    private let inputMonitoringRow = NSMenuItem(title: "Allow Input Monitoring…",
+                                                action: #selector(openInputMonitoring), keyEquivalent: "")
+    private let inputMonitoringNote = InfoRow(.detail)
+    private let bluetoothRow = NSMenuItem(title: "Allow Bluetooth…", action: #selector(openBluetooth), keyEquivalent: "")
+    private let bluetoothNote = InfoRow(.detail)
     private let accessSeparator = NSMenuItem.separator()
     private let logRow = NSMenuItem(title: "Open Report Log", action: #selector(openReportLog), keyEquivalent: "")
+
+    /// The first row below the devices.
+    private var fixedStart: NSMenuItem { inputMonitoringRow }
 
     #if DEBUG
     private let demo: DemoMode
@@ -39,14 +40,11 @@ final class StatusItemController: NSObject {
         super.init()
 
         let quit = NSMenuItem(title: "Quit Periphy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.items = [nameRow, idRow, .separator(),
-                      batteryRow, updatedRow, dpiRow, .separator(),
-                      connectionRow, dongleRow, .separator(),
-                      accessRow, accessNote, accessSeparator,
+        menu.items = [inputMonitoringRow, inputMonitoringNote, bluetoothRow, bluetoothNote, accessSeparator,
                       logRow, .separator()]
-        accessRow.target = self
-        accessNote.show("macOS needs your OK before Periphy can read the dongle.")
-        logRow.target = self
+        inputMonitoringNote.show("macOS needs your OK before Periphy can read the dongle.")
+        bluetoothNote.show("macOS needs your OK before Periphy can read Bluetooth devices.")
+        for row in [inputMonitoringRow, bluetoothRow, logRow] { row.target = self }
         #if DEBUG
         menu.addItem(demo.menuItem)
         menu.addItem(.separator())
@@ -54,37 +52,66 @@ final class StatusItemController: NSObject {
         menu.addItem(quit)
         statusItem.menu = menu
 
-        // The published value arrives before the property changes, so use the value itself.
+        // The published values arrive before the properties change, so use the values themselves.
         model.$status.sink { [weak self] status in self?.show(status) }.store(in: &subscriptions)
-        model.$accessDenied.sink { [weak self] denied in
+        model.$inputMonitoringDenied.combineLatest(model.$bluetoothDenied).sink { [weak self] input, bluetooth in
             guard let self else { return }
-            for row in [accessRow, accessNote, accessSeparator] { row.isHidden = !denied }
+            for row in [inputMonitoringRow, inputMonitoringNote] { row.isHidden = !input }
+            for row in [bluetoothRow, bluetoothNote] { row.isHidden = !bluetooth }
+            accessSeparator.isHidden = !input && !bluetooth
         }.store(in: &subscriptions)
     }
 
-    @objc private func openInputMonitoring() {
-        let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
-        if let url = URL(string: pane) { NSWorkspace.shared.open(url) }
+    @objc private func openInputMonitoring() { openPrivacyPane("Privacy_ListenEvent") }
+    @objc private func openBluetooth() { openPrivacyPane("Privacy_Bluetooth") }
+
+    private func openPrivacyPane(_ name: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(name)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func openReportLog() {
         NSWorkspace.shared.open(model.log.file)
     }
 
-    private func show(_ status: StatusText) {
+    private func show(_ status: MenuStatus) {
+        let primary = status.primary
         if let button = statusItem.button {
-            button.image = icon.image(for: status.icon)
+            button.image = icon.image(for: primary.icon, type: primary.type)
             button.imagePosition = .imageLeft
-            button.title = status.title.isEmpty ? "" : " \(status.title)"
-            button.setAccessibilityLabel("Periphy, \(status.battery)")
+            button.title = primary.title.isEmpty ? "" : " \(primary.title)"
+            button.setAccessibilityLabel("Periphy, \(primary.name), \(primary.battery)")
         }
-        nameRow.show(status.name)
-        idRow.show(status.id)
-        batteryRow.show(status.battery)
-        updatedRow.show(status.updated)
-        dpiRow.show(status.dpi)
-        connectionRow.show(status.connection)
-        dongleRow.show(status.dongle)
+        let sections = status.devices.map(Self.rows)
+        // Rows are kept while their number stays the same, so an open menu does not flicker.
+        if deviceRows.map({ $0.map(\.style) }) != sections.map({ $0.map(\.style) }) {
+            rebuild(sections.map { $0.map(\.style) })
+        }
+        for (rows, section) in zip(deviceRows, sections) {
+            for (row, content) in zip(rows, section) { row.show(content.text) }
+        }
+    }
+
+    private func rebuild(_ sections: [[InfoRow.Style]]) {
+        for item in deviceItems { menu.removeItem(item) }
+        deviceRows = sections.map { $0.map { InfoRow($0) } }
+        var index = 0
+        for rows in deviceRows {
+            for item in rows as [NSMenuItem] + [.separator()] {
+                menu.insertItem(item, at: index)
+                index += 1
+            }
+        }
+    }
+
+    private static func rows(for device: StatusText) -> [(style: InfoRow.Style, text: String)] {
+        let rows: [(InfoRow.Style, String?)] = [
+            (.heading, device.name), (.detail, device.id),
+            (.primary, device.battery), (.detail, device.updated), (.detail, device.dpi),
+            (.primary, device.connection), (.detail, device.dongle),
+        ]
+        return rows.compactMap { style, text in text.map { (style, $0) } }
     }
 }
 

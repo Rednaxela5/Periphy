@@ -18,4 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(model: model)
         model.start()
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.stop()
+    }
 }
