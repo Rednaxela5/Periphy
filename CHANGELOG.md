@@ -3,7 +3,7 @@
 What changed in Periphy, newest first. New device profiles reach the app on their own
 and are not listed here. The numbers follow [Semantic Versioning](https://semver.org).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-26)
 
 The first release.
 
