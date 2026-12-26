@@ -16,12 +16,12 @@ if [[ -z "${DEVELOPER_DIR:-}" && "$(xcode-select -p 2>/dev/null)" != *.app/* ]];
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
-app="$root/App/build/Build/Products/Release/Periphy.app"
+app="$root/App/build.noindex/Build/Products/Release/Periphy.app"
 plist="$app/Contents/Info.plist"
 
 echo "Building"
 (cd App && xcodegen generate --quiet && xcodebuild -project Periphy.xcodeproj -scheme Periphy \
-    -configuration Release -destination "generic/platform=macOS" -derivedDataPath build -quiet \
+    -configuration Release -destination "generic/platform=macOS" -derivedDataPath build.noindex -quiet \
     ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO "$@" build)
 
 if [[ -z "$(plutil -extract SUPublicEDKey raw "$plist")" ]]; then

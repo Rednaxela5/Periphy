@@ -10,5 +10,5 @@ if [[ -z "${DEVELOPER_DIR:-}" && "$(xcode-select -p 2>/dev/null)" != *.app/* ]];
 fi
 
 xcodegen generate --quiet >&2
-xcodebuild -project Periphy.xcodeproj -scheme Periphy -derivedDataPath build -resolvePackageDependencies -quiet >&2
-echo "$PWD/build/SourcePackages/artifacts/sparkle/Sparkle/bin"
+xcodebuild -project Periphy.xcodeproj -scheme Periphy -derivedDataPath build.noindex -resolvePackageDependencies -quiet >&2
+echo "$PWD/build.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin"

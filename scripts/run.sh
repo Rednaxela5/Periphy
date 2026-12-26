@@ -11,14 +11,14 @@ if [[ -z "${DEVELOPER_DIR:-}" && "$(xcode-select -p 2>/dev/null)" != *.app/* ]];
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
-app="$PWD/build/Build/Products/Debug/Periphy.app"
+app="$PWD/build.noindex/Build/Products/Debug/Periphy.app"
 
 echo "Generating the project"
 xcodegen generate --quiet
 
 echo "Building"
 xcodebuild -project Periphy.xcodeproj -scheme Periphy -configuration Debug \
-    -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build -quiet CODE_SIGNING_ALLOWED=NO build
+    -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build.noindex -quiet CODE_SIGNING_ALLOWED=NO build
 
 echo "Signing"
 ../scripts/sign-app.sh "$app"

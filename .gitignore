@@ -11,6 +11,8 @@
 # Xcode
 DerivedData/
 build/
+# The scripts build here. Spotlight skips folders with this ending, so it finds only the installed app.
+build.noindex/
 xcuserdata/
 *.xcuserstate
 *.xcresult
