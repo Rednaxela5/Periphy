@@ -44,9 +44,11 @@ final class ProfileUpdateTests: XCTestCase {
     /// Publishes files with a right index. `schemas` and `hashes` replace the right values.
     private func publish(_ files: [String: Data], schemas: [String: Int] = [:], hashes: [String: String] = [:]) async throws {
         let entries = files.keys.sorted().map {
-            ProfileIndex.Entry(file: $0, schema: schemas[$0] ?? 1, sha256: hashes[$0] ?? ProfileIndex.hash(files[$0]!))
+            ProfileIndex.Entry(file: "brand/" + $0, id: String($0.dropLast(5)), schema: schemas[$0] ?? 1,
+                               sha256: hashes[$0] ?? ProfileIndex.hash(files[$0]!))
         }
-        await server.set(files.merging(["index.json": try ProfileIndex(entries: entries).data()]) { $1 })
+        let paths = Dictionary(uniqueKeysWithValues: files.map { ("brand/" + $0, $1) })
+        await server.set(paths.merging(["index.json": try ProfileIndex(entries: entries).data()]) { $1 })
     }
 
     // MARK: Index
@@ -54,26 +56,42 @@ final class ProfileUpdateTests: XCTestCase {
     private func index(_ text: String) throws -> [String] { try ProfileIndex(data: Data(text.utf8)).entries.map(\.file) }
     private let anyHash = String(repeating: "a", count: 64)
 
+    private func entry(_ file: String, _ id: String, schema: String = "1", sha: String? = nil) -> String {
+        "{\"file\":\"\(file)\",\"id\":\"\(id)\",\"schema\":\(schema),\"sha256\":\"\(sha ?? anyHash)\"}"
+    }
+
+    private func list(_ entries: [String]) -> String { "{\"schema\":1,\"extra\":2,\"profiles\":[\(entries.joined(separator: ","))]}" }
+
     func testIndex() throws {
-        XCTAssertEqual(try index("{\"schema\":1,\"extra\":2,\"profiles\":[{\"file\":\"a-1.json\",\"schema\":1,\"sha256\":\"\(anyHash)\",\"new\":true}]}"),
-                       ["a-1.json"])
-        XCTAssertEqual(try index("{\"schema\":1,\"profiles\":[]}"), [])
-        XCTAssertEqual(try ProfileIndex(data: Data("{\"schema\":1,\"profiles\":[{\"file\":\"a.json\",\"schema\":1,\"sha256\":\"\(anyHash.uppercased())\"}]}".utf8))
-            .entries.first?.sha256, anyHash)
+        XCTAssertEqual(try index(list([entry("x/a-1.json", "a-1")])), ["x/a-1.json"])
+        XCTAssertEqual(try index(list([])), [])
+        XCTAssertEqual(try ProfileIndex(data: Data(list([entry("x/a.json", "a", sha: anyHash.uppercased())]).utf8)).entries.first?.sha256, anyHash)
         for (text, problem) in [("", ProfileIndex.Problem.unreadable), ("<html>404</html>", .unreadable), ("[]", .unreadable),
                                 ("{\"schema\":1}", .unreadable), ("{\"profiles\":[]}", .unreadable), ("{\"schema\":2,\"profiles\":[]}", .newerVersion),
-                                ("{\"schema\":1,\"profiles\":[{\"file\":\"a.json\"}]}", .unreadable)] {
+                                (list(["{\"file\":\"x/a.json\"}"]), .unreadable)] {
             XCTAssertThrowsError(try index(text), text) { XCTAssertEqual($0 as? ProfileIndex.Problem, problem) }
         }
     }
 
     func testUnsafeAndDamagedEntriesAreLeftOut() throws {
-        let bad = ["../a.json", "/etc/a.json", "a/b.json", "..json", ".json", "a.txt", "A.json", "a b.json", "a.json.json", "index.json",
-                   "a%2f.json", String(repeating: "a", count: 200) + ".json"]
-        let list = (["good.json"] + bad + ["good.json"]).map { "{\"file\":\"\($0)\",\"schema\":1,\"sha256\":\"\(anyHash)\"}" }
-            + ["{\"file\":\"b.json\",\"schema\":1,\"sha256\":\"abc\"}", "{\"file\":\"c.json\",\"schema\":\"1\",\"sha256\":\"\(anyHash)\"}",
-               "{\"file\":\"d.json\",\"schema\":0,\"sha256\":\"\(anyHash)\"}", "3", "null"]
-        XCTAssertEqual(try index("{\"schema\":1,\"profiles\":[\(list.joined(separator: ","))]}"), ["good.json"])
+        let paths = ["../a.json", "/etc/a.json", "x/y/a.json", "x//a.json", "a.json", "x/a.txt", "X/a.json", "x y/a.json", "x/b.json",
+                     "x/../a.json", ".x/a.json", "x%2f/a.json", String(repeating: "x", count: 200) + "/a.json"]
+        let bad = paths.map { entry($0, "a") } + [
+            entry("x/index.json", "index"), entry("x/A.json", "A"), entry("x/...json", ".."), entry("x/b.json", "b", sha: "abc"),
+            entry("x/c.json", "c", schema: "\"1\""), entry("x/d.json", "d", schema: "0"), "3", "null",
+        ]
+        // The same ID in another folder is left out as well.
+        XCTAssertEqual(try index(list([entry("x/good.json", "good")] + bad + [entry("y/good.json", "good")])), ["x/good.json"])
+    }
+
+    /// The index in this repository, once GitHub has made it.
+    func testThePublishedIndexFitsTheApp() throws {
+        let file = Folders.profiles.appendingPathComponent(ProfileIndex.fileName)
+        guard let data = try? Data(contentsOf: file) else { throw XCTSkip("not made yet") }
+        for entry in try ProfileIndex(data: data).entries {
+            let profile = try DownloadedProfileStore.check(Data(contentsOf: Folders.profiles.appendingPathComponent(entry.file)), entry)
+            XCTAssertEqual(profile.id, entry.id)
+        }
     }
 
     func testHash() {
@@ -93,7 +111,7 @@ final class ProfileUpdateTests: XCTestCase {
         XCTAssertEqual(report.updated, ["b"])
         XCTAssertEqual(report.added, [])
         var requests = await server.requests
-        XCTAssertEqual(requests, ["index.json", "b.json"])
+        XCTAssertEqual(requests, ["index.json", "brand/b.json"])
         XCTAssertEqual(store.load().map(\.brand), ["AJAZZ", "New"])
 
         try await publish(["a.json": try file("a"), "b.json": try file("b", pid: "0x0002", brand: "New")])

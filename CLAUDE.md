@@ -15,13 +15,13 @@ logic. It holds the confirmed IDs, message formats, quirks and decisions.
 |---|---|
 | `Core/` | Swift package `PeriphyCore`: profile models, message parsing, device matching, battery state logic. Pure Swift, no AppKit, no device access. |
 | `App/` | The menu bar app: UI, HID, Bluetooth and GameController access. Built with XcodeGen from `App/project.yml`. |
-| `profiles/` | One JSON file per supported device, named after its `id`. |
+| `profiles/` | `<brand>/<id>.json` per supported device, and `index.json`, which GitHub writes. |
 | `schema/` | JSON Schema for profiles. |
-| `tools/` | Small scripts: profile checker, listener. |
+| `tools/` | Profile checker, index builder, handling of submitted profiles. |
 | `scripts/` | Build scripts: `run.sh` builds, signs and opens the app. |
 | `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`. |
 | `reference/python/` | Working Python prototype. Do not modify. |
-| `.github/` | Issue forms. Workflows follow later. |
+| `.github/` | Issue forms and workflows. |
 
 Logic that can be tested without a device belongs in `Core/`, not `App/`.
 
@@ -130,6 +130,12 @@ Profiles (first time: `python3 -m venv .venv`, then
 .venv/bin/python tools/check_profiles.py
 ```
 
+Tools (temporary folders and a local git repository, no network):
+
+```bash
+.venv/bin/python -m unittest discover -s tools/tests
+```
+
 The format rules live in three places that must stay in step: the schema, the
 Swift models and `tools/check_profiles.py`. The shared files in
 `Core/Tests/PeriphyCoreTests/Fixtures/` test all of them.
@@ -199,6 +205,19 @@ Profile updates (`UpdateService`, `ProfileUpdates.swift` in Core):
 - Only plain file names, HTTPS without redirects, size limits, SHA-256, then `ProfileLoader`.
   If a profile fails, its last good version stays. Hashes are checked again when loading.
 - Once a day, after an app update, and from the menu. Requests carry no user data.
+
+GitHub automation (`.github/workflows/`):
+
+- `check-submission.yml` runs `tools/submission.py` for issues with the label `new-device`: one
+  comment, `ready-for-review` or `needs-fixes`, and a pull request from `submission/issue-N`
+  if every check passes. The submitter is the commit author, the bot the committer.
+- Issue text is untrusted. Workflows pass on only the issue number, never an expression with
+  issue text in a `run` step. Paths and branches use only the number and the checked ID.
+- Never use `pull_request_target`. Pin actions to a commit, and libraries in
+  `tools/requirements.lock`.
+- `publish-index.yml` commits `profiles/index.json` to `main` after profile changes, so pull
+  before pushing. Do not edit the index by hand.
+- `same_device` in `tools/check_profiles.py` mirrors `Profile.isForSameDevice`.
 
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
 one old file), and in `~/Library/Application Support/Periphy/`

@@ -91,7 +91,7 @@ final class ProfileLoaderTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        for source in [Folders.profiles.appendingPathComponent("ajazz-aj179-v2-max.json"),
+        for source in [Folders.profiles.appendingPathComponent("ajazz/ajazz-aj179-v2-max.json"),
                        Folders.invalid.appendingPathComponent("bad-vendor-id.json")] {
             try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent))
         }
@@ -103,8 +103,21 @@ final class ProfileLoaderTests: XCTestCase {
                        ["bad-vendor-id.json: connections.receiver.match.vid: must look like 0x249A"])
     }
 
+    func testLoadsBrandFoldersButNotTheIndex() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let brand = folder.appendingPathComponent("ajazz")
+        try FileManager.default.createDirectory(at: brand, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Folders.profiles.appendingPathComponent("ajazz/ajazz-aj179-v2-max.json"),
+                                         to: brand.appendingPathComponent("ajazz-aj179-v2-max.json"))
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("index.json"))
+        let result = try ProfileLoader().load(folder: folder)
+        XCTAssertEqual(result.profiles.map(\.id), ["ajazz-aj179-v2-max"])
+        XCTAssertEqual(result.errors, [])
+    }
+
     func testSendsRequestsIsReportedAsUnsupported() throws {
-        let file = Folders.profiles.appendingPathComponent("ajazz-aj179-v2-max.json")
+        let file = Folders.profiles.appendingPathComponent("ajazz/ajazz-aj179-v2-max.json")
         let text = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "read-only", with: "sends-requests")
         XCTAssertThrowsError(try ProfileLoader().load(data: Data(text.utf8), fileName: file.lastPathComponent)) { error in
             XCTAssertEqual((error as? ProfileError)?.path, "access")

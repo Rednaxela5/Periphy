@@ -4,23 +4,26 @@ import Foundation
 /// `profiles/index.json`: the published profiles with their hashes.
 public struct ProfileIndex: Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
-        /// A plain file name such as "ajazz-aj179-v2-max.json".
+        /// The path in the published folder, such as "ajazz/ajazz-aj179-v2-max.json".
         public let file: String
+        public let id: String
         /// The format version of that profile.
         public let schema: Int
         /// The SHA-256 of the file, as 64 lowercase hex digits.
         public let sha256: String
 
-        public init(file: String, schema: Int, sha256: String) {
+        public init(file: String, id: String, schema: Int, sha256: String) {
             self.file = file
+            self.id = id
             self.schema = schema
             self.sha256 = sha256
         }
 
         var isUsable: Bool {
-            // No slashes and dots, so an entry can never point outside the folder.
-            file.hasSuffix(".json") && file.utf8.count <= 100 && file != ProfileIndex.fileName
-                && Profile.isValidID(String(file.dropLast(5))) && schema >= 1
+            // One folder and one file, both plain words, so an entry can never point anywhere else.
+            let parts = file.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            return parts.count == 2 && Profile.isValidID(parts[0]) && Profile.isValidID(id) && parts[1] == id + ".json"
+                && file.utf8.count <= 150 && id != "index" && schema >= 1
                 && sha256.utf8.count == 64 && sha256.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }
     }
@@ -54,17 +57,18 @@ public struct ProfileIndex: Equatable, Sendable {
         guard let list = json["profiles"] as? [Any] else { throw Problem.unreadable }
         var seen: Set<String> = []
         entries = list.compactMap { item in
-            guard let item = item as? [String: Any], let file = item["file"] as? String, let schema = item["schema"] as? Int,
+            guard let item = item as? [String: Any], let file = item["file"] as? String, let id = item["id"] as? String,
+                  let schema = item["schema"] as? Int,
                   let sha256 = item["sha256"] as? String else { return nil }
-            let entry = Entry(file: file, schema: schema, sha256: sha256.lowercased())
-            return entry.isUsable && seen.insert(file).inserted ? entry : nil
+            let entry = Entry(file: file, id: id, schema: schema, sha256: sha256.lowercased())
+            return entry.isUsable && seen.insert(id).inserted ? entry : nil
         }
         // An empty list is a valid way to withdraw everything. A list full of nonsense is not.
         if entries.isEmpty, !list.isEmpty { throw Problem.unreadable }
     }
 
     func data() throws -> Data {
-        let list = entries.map { ["file": $0.file, "schema": $0.schema, "sha256": $0.sha256] as [String: Any] }
+        let list = entries.map { ["file": $0.file, "id": $0.id, "schema": $0.schema, "sha256": $0.sha256] as [String: Any] }
         return try JSONSerialization.data(withJSONObject: ["schema": Self.supportedVersion, "profiles": list],
                                           options: [.prettyPrinted, .sortedKeys])
     }
@@ -74,7 +78,7 @@ public struct ProfileIndex: Equatable, Sendable {
     }
 }
 
-/// The downloaded profiles on this Mac: a copy of the index entries in use, and their files.
+/// The downloaded profiles on this Mac: a copy of the index entries in use, and one file per ID.
 public struct DownloadedProfileStore: Sendable {
     public let folder: URL
 
@@ -89,7 +93,7 @@ public struct DownloadedProfileStore: Sendable {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(ProfileIndex.fileName)),
               let index = try? ProfileIndex(data: data) else { return [] }
         return index.entries.compactMap { entry in
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent(entry.file)),
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(entry.id + ".json")),
                   let profile = try? Self.check(data, entry) else { return nil }
             return (entry, profile)
         }
@@ -101,16 +105,16 @@ public struct DownloadedProfileStore: Sendable {
     static func check(_ data: Data, _ entry: ProfileIndex.Entry) throws -> Profile {
         guard data.count <= ProfileUpdater.maxProfileBytes else { throw Rejection.size }
         guard ProfileIndex.hash(data) == entry.sha256 else { throw Rejection.hash }
-        return try ProfileLoader().load(data: data, fileName: entry.file)
+        return try ProfileLoader().load(data: data, fileName: entry.id + ".json")
     }
 
-    /// The index is written last. If the app stops halfway, a new file only fails its hash and is fetched again.
+    /// `files` are the new ones, by ID. The index is written last. If the app stops halfway, a new file only fails its hash and is fetched again.
     func replace(with entries: [ProfileIndex.Entry], new files: [String: Data]) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, data) in files { try data.write(to: folder.appendingPathComponent(name), options: .atomic) }
+        for (id, data) in files { try data.write(to: folder.appendingPathComponent(id + ".json"), options: .atomic) }
         try ProfileIndex(entries: entries).data().write(to: folder.appendingPathComponent(ProfileIndex.fileName), options: .atomic)
-        let kept = Set(entries.map(\.file) + [ProfileIndex.fileName])
+        let kept = Set(entries.map { $0.id + ".json" } + [ProfileIndex.fileName])
         for file in try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
         where file.pathExtension == "json" && !kept.contains(file.lastPathComponent) {
             try manager.removeItem(at: file)
@@ -151,32 +155,32 @@ public struct ProfileUpdater: Sendable {
     /// If one profile fails, its last good version stays in use.
     public func update() async throws -> Report {
         let index = try ProfileIndex(data: try await fetch(ProfileIndex.fileName, Self.maxIndexBytes))
-        let old = Dictionary(uniqueKeysWithValues: store.contents().map { ($0.entry.file, $0.entry) })
+        let old = Dictionary(uniqueKeysWithValues: store.contents().map { ($0.entry.id, $0.entry) })
         var report = Report()
         var kept: [ProfileIndex.Entry] = []
         var files: [String: Data] = [:]
         for entry in index.entries {
-            let id = String(entry.file.dropLast(5))
-            if old[entry.file]?.sha256 == entry.sha256 {
-                kept.append(old[entry.file]!)
+            let id = entry.id
+            if old[id]?.sha256 == entry.sha256 {
+                kept.append(entry)
             } else if entry.schema > Profile.supportedSchema {
                 report.needNewerApp.append(id)
-                if let last = old[entry.file] { kept.append(last) }
+                if let last = old[id] { kept.append(last) }
             } else {
                 do {
                     let data = try await fetch(entry.file, Self.maxProfileBytes)
                     _ = try DownloadedProfileStore.check(data, entry)
-                    files[entry.file] = data
+                    files[id] = data
                     kept.append(entry)
-                    if old[entry.file] == nil { report.added.append(id) } else { report.updated.append(id) }
+                    if old[id] == nil { report.added.append(id) } else { report.updated.append(id) }
                 } catch {
                     try Task.checkCancellation()
                     report.failed.append(id)
-                    if let last = old[entry.file] { kept.append(last) }
+                    if let last = old[id] { kept.append(last) }
                 }
             }
         }
-        report.removed = old.keys.filter { file in !kept.contains { $0.file == file } }.map { String($0.dropLast(5)) }.sorted()
+        report.removed = old.keys.filter { id in !kept.contains { $0.id == id } }.sorted()
         try store.replace(with: kept, new: files)
         return report
     }

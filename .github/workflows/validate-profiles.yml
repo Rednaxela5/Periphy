@@ -1,0 +1,36 @@
+# Checks every profile when a pull request changes one, or the rules for them.
+name: Validate profiles
+
+on:
+  pull_request:
+    paths:
+      - "profiles/**"
+      - "schema/**"
+      - "tools/**"
+      - "Core/Tests/PeriphyCoreTests/Fixtures/**"
+      - ".github/workflows/validate-profiles.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the checker's libraries
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary :all: -r tools/requirements.lock
+      - name: Check the profiles
+        run: python3 tools/check_profiles.py
+      - name: Check the checker
+        run: |
+          python3 tools/check_profiles.py Core/Tests/PeriphyCoreTests/Fixtures/formats
+          python3 tools/check_profiles.py --expect-invalid Core/Tests/PeriphyCoreTests/Fixtures/invalid
+          python3 -m unittest discover -s tools/tests

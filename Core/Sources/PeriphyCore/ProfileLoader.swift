@@ -23,14 +23,20 @@ public struct ProfileLoader: Sendable {
 
     public init() {}
 
-    /// Loads every `.json` file in a folder. Throws a `ProfileError` only if the folder cannot be read.
+    /// Loads every `.json` file in a folder and the folders in it, such as `ajazz/ajazz-aj179-v2-max.json`.
+    /// The index of the published profiles is no profile and is left out. Throws a `ProfileError` only if the folder cannot be read.
     public func load(folder: URL) throws -> Result {
         let files: [URL]
         do {
-            files = try FileManager.default
-                .contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
-                .filter { $0.pathExtension == "json" }
-                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            func contents(_ folder: URL) throws -> [URL] {
+                try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
+                                                            options: .skipsHiddenFiles)
+            }
+            func isFolder(_ url: URL) throws -> Bool { try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
+            let top = try contents(folder)
+            files = try (top.filter { try !isFolder($0) } + top.filter(isFolder).flatMap(contents))
+                .filter { $0.pathExtension == "json" && $0.lastPathComponent != ProfileIndex.fileName }
+                .sorted { ($0.lastPathComponent, $0.path) < ($1.lastPathComponent, $1.path) }
         } catch {
             throw ProfileError(file: folder.lastPathComponent, path: "",
                                reason: "cannot read the folder: \(error.localizedDescription)")

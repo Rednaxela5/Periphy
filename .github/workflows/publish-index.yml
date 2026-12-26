@@ -1,0 +1,48 @@
+# Writes profiles/index.json, the list the app downloads, after a change on main.
+# The commit is made with the workflow's own token, so it does not start this again.
+name: Publish index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "profiles/**"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-index
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the checker's libraries
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary :all: -r tools/requirements.lock
+      - name: Update the index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            python3 tools/build_index.py
+            git add profiles/index.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit --quiet -m "Update the profile index"
+            if git push origin HEAD:main; then exit 0; fi
+            # Someone else pushed in the meantime, so start again from there.
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+          done
+          exit 1

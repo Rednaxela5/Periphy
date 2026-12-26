@@ -1,0 +1,42 @@
+# Checks the profile in a "New device" issue, comments, sets a label, and opens a
+# pull request if every check passes. The work is in tools/submission.py.
+#
+# Everything in the issue is untrusted. Only its number is passed on, and never
+# put an expression with issue text into a "run" step.
+name: Check submission
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: submission-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'new-device')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # to compare with an earlier version of the same submission
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the checker's libraries
+        run: |
+          python3 -m pip install --quiet --require-hashes --only-binary :all: -r tools/requirements.lock
+      - name: Check the profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: python3 tools/submission.py "$ISSUE_NUMBER"

@@ -71,7 +71,7 @@ Rules the app must follow for controllers:
 
 ## Device profile format (version 1 draft)
 
-Each supported device is one JSON file in profiles/. Profiles are data only, never code. Every connection is optional, so a profile lists only the modes a mouse has.
+Each supported device is one JSON file, `profiles/<brand>/<id>.json`. Profiles are data only, never code. Every connection is optional, so a profile lists only the modes a mouse has.
 
 ```json
 {
@@ -150,21 +150,22 @@ Values used by the app's tutorial:
 
 ## Published profiles
 
-The app downloads `profiles/index.json` from the `main` branch. It has to be generated from the files in `profiles/`:
+The app downloads `profiles/index.json` from the `main` branch. GitHub generates it with `tools/build_index.py` after every change to `profiles/`:
 
 ```json
 {
   "schema": 1,
   "profiles": [
-    { "file": "ajazz-aj179-v2-max.json", "schema": 1, "sha256": "64 lowercase hex digits" }
+    { "file": "ajazz/ajazz-aj179-v2-max.json", "id": "ajazz-aj179-v2-max", "schema": 1, "sha256": "64 lowercase hex digits" }
   ]
 }
 ```
 
 - "schema" at the top is the version of the index, in an entry it is the format version of that profile. The app skips profiles with a newer version than it knows and keeps the last one that worked.
+- "file" is always one folder, named after the brand, and one file, named after the ID. IDs are unique across all brands.
 - "sha256" is the hash of the file exactly as published.
 - A profile that is no longer in the index is deleted from the downloads. A copy built into the app stays.
-- Limits: 1 MB for the index, 64 KB for a profile.
+- Limits in the app: 1 MB for the index, 64 KB for a profile. The checks on GitHub allow 20 KB.
 - This works only while the repository is public.
 
 ## Learning a device

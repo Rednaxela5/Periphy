@@ -15,7 +15,7 @@ final class ProfileLibraryTests: XCTestCase {
 
     /// The AJ179 profile as the user's own, under another ID.
     private func mine(_ id: String, pid: String = "0x5C2F") throws -> Profile {
-        let file = Folders.profiles.appendingPathComponent("ajazz-aj179-v2-max.json")
+        let file = Folders.profiles.appendingPathComponent("ajazz/ajazz-aj179-v2-max.json")
         let text = try String(contentsOf: file, encoding: .utf8)
             .replacingOccurrences(of: "\"ajazz-aj179-v2-max\"", with: "\"\(id)\"")
             .replacingOccurrences(of: "0x5C2F", with: pid)
