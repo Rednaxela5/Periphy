@@ -14,8 +14,11 @@
     },
     "name": { "$ref": "#/$defs/text" },
     "brand": { "$ref": "#/$defs/text" },
-    "type": { "enum": ["mouse", "keyboard", "headset", "controller"] },
-    "status": { "enum": ["maintainer-tested", "community-tested", "untested"] },
+    "type": { "enum": ["mouse", "keyboard", "headset", "controller", "other"] },
+    "status": {
+      "description": "unverified: made by the app's \"Learn this device\" tutorial and not checked by anyone.",
+      "enum": ["maintainer-tested", "community-tested", "untested", "unverified"]
+    },
     "access": {
       "description": "read-only: the device sends its battery on its own. sends-requests: the app would have to ask; not supported by the app in version 1.",
       "enum": ["read-only", "sends-requests"]

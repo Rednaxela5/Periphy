@@ -24,11 +24,21 @@ final class AppModel: ObservableObject {
     @Published private(set) var settings: AppSettings
     /// The devices in the settings window.
     @Published private(set) var options: [DeviceOptions]
+    /// Receivers on USB that no profile fits and the tutorial can listen to.
+    @Published private(set) var unknownReceivers: [UnknownReceiver] = []
+    /// Devices with a learned and a built-in profile.
+    @Published private(set) var conflicts: [ProfileConflict]
+    /// Those where the user has not chosen one yet.
+    @Published private(set) var undecided: [ProfileConflict]
+    /// What the connected Bluetooth devices report, by peripheral ID.
+    @Published private(set) var bluetoothReadings: [String: BluetoothReading] = [:]
 
     /// Low batteries and charge reminders, for the notifications.
     let notices = PassthroughSubject<DeviceNotice, Never>()
 
     let log: ReportLog
+    let watcher = USBWatcher()
+    let userProfiles: UserProfileStore
 
     /// Shown instead of the real devices while set. The real ones keep being read and saved.
     var demo: ((Date) -> MenuStatus)? {
@@ -38,7 +48,10 @@ final class AppModel: ObservableObject {
     /// Bluetooth levels can arrive every few seconds. An unchanged one is saved this often.
     private static let saveSeconds: TimeInterval = 60
 
-    private let profiles: [Profile]
+    private let bundled: [Profile]
+    private var library: ProfileLibrary
+    /// The profiles in use.
+    private var profiles: [Profile]
     private let store: StateStore
     private let settingsStore: SettingsStore
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "model")
@@ -48,15 +61,24 @@ final class AppModel: ObservableObject {
     private var bluetooth: BluetoothService?
     private var controllers: ControllerService?
     private var timer: Timer?
+    private var receiverSubscription: AnyCancellable?
 
-    init(profiles: [Profile], store: StateStore, settingsStore: SettingsStore, log: ReportLog) {
-        self.profiles = profiles
+    init(bundled: [Profile], userProfiles: UserProfileStore, store: StateStore, settingsStore: SettingsStore, log: ReportLog) {
+        self.bundled = bundled
+        self.userProfiles = userProfiles
         self.store = store
         self.settingsStore = settingsStore
         self.log = log
         let now = Date()
-        let list = DeviceList(profiles: profiles, settings: settingsStore.load()) { store.load(profileID: $0) }
+        let library = ProfileLibrary(bundled: bundled, user: Self.load(userProfiles))
+        let saved = settingsStore.load()
+        let profiles = library.active(choices: saved.profileChoices)
+        let list = DeviceList(profiles: profiles, settings: saved) { store.load(profileID: $0) }
+        self.library = library
+        self.profiles = profiles
         self.list = list
+        conflicts = library.conflicts
+        undecided = library.undecided(choices: saved.profileChoices)
         settings = list.settings
         options = list.options()
         status = Self.status(of: list, at: now)
@@ -76,25 +98,39 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private nonisolated static func load(_ store: UserProfileStore) -> [Profile] {
+        let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "profiles")
+        do {
+            let result = try store.load()
+            for error in result.errors { logger.error("Skipped a user profile: \(error.description, privacy: .public)") }
+            return result.profiles
+        } catch {
+            logger.error("No user profiles: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+    }
+
     /// The model used by the app: bundled profiles and the user's Library folders.
     static func standard() -> AppModel {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         let folder = library.appendingPathComponent("Application Support/Periphy")
-        return AppModel(profiles: bundledProfiles(), store: StateStore(folder: folder),
+        return AppModel(bundled: bundledProfiles(),
+                        userProfiles: UserProfileStore(folder: folder.appendingPathComponent("profiles")),
+                        store: StateStore(folder: folder),
                         settingsStore: SettingsStore(folder: folder),
                         log: ReportLog(folder: library.appendingPathComponent("Logs/Periphy")))
     }
 
     func start() {
-        let hid = HIDService(profiles: profiles) { [weak self] in self?.handle($0) }
-        self.hid = hid
-        hid.start()
+        startHID()
         let bluetooth = BluetoothService { [weak self] in self?.handle($0) }
         self.bluetooth = bluetooth
         bluetooth.start()
         let controllers = ControllerService { [weak self] in self?.handle(readings: $0, gamepads: $1) }
         self.controllers = controllers
         controllers.start()
+        receiverSubscription = watcher.$interfaces.sink { [weak self] in self?.updateReceivers($0) }
+        watcher.start()
 
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -102,6 +138,18 @@ final class AppModel: ObservableObject {
         // Common modes keep the timer running while the menu is open.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    private func startHID() {
+        hid?.stop()
+        let hid = HIDService(profiles: profiles) { [weak self] in self?.handle($0) }
+        self.hid = hid
+        hid.start()
+    }
+
+    private func updateReceivers(_ interfaces: [USBInterface]) {
+        let new = UnknownReceiver.find(in: interfaces, profiles: profiles)
+        if new != unknownReceivers { unknownReceivers = new }
     }
 
     /// Call before the app quits.
@@ -132,8 +180,10 @@ final class AppModel: ObservableObject {
         let now = Date()
         switch event {
         case .reading(let reading):
+            bluetoothReadings[reading.peripheralID] = reading
             send(list.bluetooth(reading, at: now))
         case .gone(let peripheralID):
+            bluetoothReadings[peripheralID] = nil
             list.bluetoothGone(peripheralID: peripheralID, at: now)
         case .accessDenied(let denied):
             bluetoothDenied = denied
@@ -162,6 +212,87 @@ final class AppModel: ObservableObject {
             notices.send(notice)
         }
     }
+
+    // MARK: Profiles
+
+    /// The user's other profiles for the same device. Only one can stay.
+    func rivals(of profile: Profile) -> [Profile] {
+        Self.load(userProfiles).filter { $0.isForSameDevice(as: profile) }
+    }
+
+    func status(of id: String) -> StatusText? { status.devices.first { $0.id == id }?.status }
+
+    /// Saves a profile from the tutorial and uses it right away. Its rivals go to the Trash.
+    /// The recording is read with the new profile, so the level is there before the next message.
+    func save(_ learned: LearnedProfile, recording: [LearnMessage]) throws -> Profile {
+        let (profile, data) = try learned.make()
+        for rival in rivals(of: profile) {
+            try FileManager.default.trashItem(at: userProfiles.file(for: rival.id), resultingItemURL: nil)
+        }
+        try userProfiles.save(data, id: profile.id)
+        #if DEBUG
+        hidden.remove("user:" + profile.id)
+        #endif
+        list.chooseProfile(nil, forLearned: profile.id)
+        list.learned(profile.id, name: profile.name, wiredName: learned.cable?.product, bluetoothName: learned.bluetoothName)
+        logger.info("Learned \(profile.id, privacy: .public)")
+        let interface = learned.analysis.battery?.group.interface
+        reloadProfiles { [self] in
+            for message in recording where message.interface == interface {
+                send(list.update(profile.id) { $0.receive(message.bytes, at: message.date) })
+            }
+        }
+        return profile
+    }
+
+    func choose(_ source: ProfileSource, for conflict: ProfileConflict) {
+        guard list.settings.profileChoices[conflict.id] != source else { return }
+        list.chooseProfile(source, forLearned: conflict.id)
+        reloadProfiles()
+    }
+
+    /// Reads the user's profiles again and starts listening with what is in use now.
+    /// `prepare` runs before the devices report themselves again, so what is connected now wins.
+    private func reloadProfiles(prepare: () -> Void = {}) {
+        let now = Date()
+        save(at: now, everything: true)
+        var bundled = bundled, user = Self.load(userProfiles)
+        #if DEBUG
+        bundled.removeAll { hidden.contains("bundled:" + $0.id) }
+        user.removeAll { hidden.contains("user:" + $0.id) }
+        #endif
+        library = ProfileLibrary(bundled: bundled, user: user)
+        profiles = library.active(choices: list.settings.profileChoices)
+        list = list.reloaded(profiles: profiles) { [store] in store.load(profileID: $0) }
+        for session in list.sessions where onDisk[session.id] == nil { onDisk[session.id] = (session.state.saved, now) }
+        conflicts = library.conflicts
+        undecided = library.undecided(choices: list.settings.profileChoices)
+        prepare()
+
+        // The new list knows no connections, so everything has to be reported again.
+        startHID()
+        bluetooth?.republish()
+        controllers?.refresh()
+        updateReceivers(watcher.interfaces)
+        refresh()
+    }
+
+    #if DEBUG
+    /// Profiles that count as missing, for trying the tutorial with a device that has one.
+    private var hidden: Set<String> = []
+
+    /// Leaves out the profiles that are there now. One learned after this is used.
+    func pretendUnknown(_ on: Bool, vendorID: Int, productID: Int) {
+        func ids(_ source: String, _ profiles: [Profile]) -> [String] {
+            profiles.filter { profile in
+                let match = profile.connections.receiver?.match
+                return match?.vendorID == vendorID && match?.productID == productID
+            }.map { "\(source):\($0.id)" }
+        }
+        hidden = on ? Set(ids("bundled", bundled) + ids("user", Self.load(userProfiles))) : []
+        reloadProfiles()
+    }
+    #endif
 
     // MARK: Settings
 

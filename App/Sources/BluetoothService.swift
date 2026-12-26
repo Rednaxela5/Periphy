@@ -58,6 +58,11 @@ final class BluetoothService: NSObject {
         self.timer = timer
     }
 
+    /// Reports every level again, for a receiver that has forgotten them.
+    func republish() {
+        for (id, device) in devices where device.level != nil { report(id) }
+    }
+
     private func poll() {
         guard let central, central.state == .poweredOn else { return }
         dropSilentDevices(central)

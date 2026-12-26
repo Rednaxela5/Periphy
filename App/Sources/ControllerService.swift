@@ -54,7 +54,8 @@ final class ControllerService {
         refresh()
     }
 
-    private func refresh() {
+    /// Also call this when the receiver of the changes has forgotten them.
+    func refresh() {
         let readings = GCController.controllers().map(Self.reading)
         let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
         let gamepads = devices.compactMap(Self.gamepad)

@@ -112,6 +112,7 @@ final class DemoMode: NSObject {
     private let model: AppModel
     private var stateRows: [(state: DemoState, row: NSMenuItem)] = []
     private let cycleRow = NSMenuItem(title: "Cycle All", action: #selector(toggleCycle), keyEquivalent: "")
+    private let unknownRow = NSMenuItem(title: "Pretend the AJ179 Is Unknown", action: #selector(toggleUnknown), keyEquivalent: "")
     private var timer: Timer?
     private var current: DemoState?
 
@@ -139,6 +140,9 @@ final class DemoMode: NSObject {
             row.target = self
             submenu.addItem(row)
         }
+        submenu.addItem(.separator())
+        unknownRow.target = self
+        submenu.addItem(unknownRow)
         menuItem.submenu = submenu
     }
 
@@ -165,6 +169,12 @@ final class DemoMode: NSObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// Until the app quits. For trying the tutorial with a device that has a profile.
+    @objc private func toggleUnknown() {
+        unknownRow.state = unknownRow.state == .on ? .off : .on
+        model.pretendUnknown(unknownRow.state == .on, vendorID: 0x249A, productID: 0x5C2F)
     }
 
     @objc private func notifyLow() { notify(.lowBattery(percent: 15)) }

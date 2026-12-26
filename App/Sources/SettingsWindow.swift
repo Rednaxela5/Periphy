@@ -4,6 +4,8 @@ import SwiftUI
 /// Opens the settings window. The app has no Dock icon, so it must bring itself to the front.
 @MainActor
 final class SettingsWindow {
+    static let width: CGFloat = 480
+
     private let model: AppModel
     private let notifications: NotificationService
     private var window: NSWindow?
@@ -21,13 +23,28 @@ final class SettingsWindow {
     }
 
     private func makeWindow() -> NSWindow {
-        let view = SettingsView(model: model, notifications: notifications)
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "Periphy Settings"
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        tabs.addTabViewItem(tab("General", "gearshape", GeneralSettings(model: model, notifications: notifications)))
+        tabs.addTabViewItem(tab("Devices", "computermouse", DeviceSettings(model: model)))
+        // The title follows the tab, as in other Mac apps.
+        let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
+        window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
         window.center()
         return window
+    }
+
+    private func tab(_ title: String, _ symbol: String, _ view: some View) -> NSTabViewItem {
+        let controller = NSHostingController(rootView: view)
+        // The window takes the size of the tab.
+        controller.sizingOptions = .preferredContentSize
+        controller.title = title
+        let item = NSTabViewItem(viewController: controller)
+        item.label = title
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return item
     }
 
     /// Never visible without a Dock icon, but its shortcuts work in the settings window.

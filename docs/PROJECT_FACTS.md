@@ -143,6 +143,31 @@ Matching rules:
 2. Narrow by product name (USB) or Bluetooth name.
 3. One profile left: use it. More than one: ask the user once (“Which mouse is this?”) and remember the answer for that device.
 
+Values used by the app's tutorial:
+
+- "status": "unverified" marks a profile made by the "Learn this device" tutorial that nobody has checked.
+- "type": "other" is for devices that are no mouse, keyboard, headset or controller.
+
+## Learning a device
+
+How the AJ179 messages were found, as the tutorial does it now: read the true level over Bluetooth, listen to the dongle's vendor interface, do one thing at a time, and compare the messages.
+
+- Messages are grouped by their first byte. If an interface numbers its reports, the second byte is tried as well.
+- Percent: a byte within 2 of the true level in at least half of the messages. The dongle once sent 52% between two readings of 59%.
+- Voltage: two bytes next to each other that make 3000 to 4300. The curve is a general one (3300 mV = 0%, 3700 mV = 50%, 4150 mV = 100%), a guess for every device.
+- Steps: one small number that fits 4, 5, 3, 10 or 8 bars. It counts only if the same message also reports charging.
+- Charging: a byte that turns 1 after plugging in and 0 again after unplugging.
+- Online: a byte that is 0 while the device is off or not yet on 2.4GHz. The tutorial waits up to 90 seconds with the device off. In the log the AJ179 dongle mostly reported sleep about 70 seconds after the message before it. How fast it reports a mouse that is switched off is not known.
+- First real run on 26 December 2026, with the mouse on a wall charger: byte 2 was 75, byte 3 turned 1 with a fixed 100%, and one leftover 100% followed. With the mouse off for only a few seconds, no message had byte 1 at 0.
+- 100% in every charging message, with a real level below 95%, is taken as the fixed 100%.
+- The AJ179 must be charged from a wall charger or power bank for this. On the Mac's cable it leaves the wireless link.
+- DPI is not learned.
+
+Devices seen on the test Mac on 26 December 2026:
+
+- An RK keyboard (258A:0059) has vendor data on the same interface as keys, so it can never be opened.
+- A device with ID 3537:2106 from “Zikway” has only a 0xFF7A vendor interface. Guess: a GameSir dongle in another mode. The app leaves it out.
+
 ## Decisions
 
 - Native Swift app, macOS 13 or later, menu bar only (no Dock icon).
@@ -157,6 +182,8 @@ Matching rules:
 - Bluetooth devices without a profile are listed only while connected, and their level is not saved. The same goes for game controllers.
 - A low battery is announced once per device (at its threshold or below), and again only after its level was above that.
 - Bluetooth battery works without a profile; 2.4GHz needs a profile; wired shows charging. Game controllers use Apple’s GameController framework.
+- Learned profiles are saved on this Mac and used right away. If a built-in profile is for the same device, the user chooses once.
+- The tutorial ends for game controllers, because their receivers are never opened.
 - Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
 - Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.
 - A GitHub Action checks submissions and opens pull requests that credit the submitter. The app downloads the merged profile list.

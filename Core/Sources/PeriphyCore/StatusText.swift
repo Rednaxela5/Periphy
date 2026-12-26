@@ -81,7 +81,8 @@ public struct StatusText: Equatable, Sendable {
             value = title
         }
 
-        name = device?.name ?? rememberedName ?? "Mouse (not connected)"
+        let noun = type?.noun ?? "device"
+        name = device?.name ?? rememberedName ?? "\(noun.prefix(1).uppercased() + noun.dropFirst()) (not connected)"
         kind = nil
         reason = nil
         id = device.map(Self.idText) ?? "ID —"
@@ -97,8 +98,8 @@ public struct StatusText: Equatable, Sendable {
         case .bluetooth: connection = "Connection: Bluetooth"
         case .wired: connection = "Connection: wired (USB-C)" + (display.charging ? ", charging" : "")
         case .wireless: connection = "Connection: wireless (2.4GHz)"
-        case .wirelessAsleep: connection = "Connection: wireless, mouse asleep"
-        case .none: connection = "Connection: waiting for the mouse"
+        case .wirelessAsleep: connection = "Connection: wireless, \(noun) asleep"
+        case .none: connection = "Connection: waiting for the \(noun)"
         }
         dongle = donglePresent.map { $0 ? "Dongle: connected" : "Dongle: not found" }
     }

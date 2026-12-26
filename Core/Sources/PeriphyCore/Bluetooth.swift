@@ -37,6 +37,9 @@ public struct BluetoothReading: Equatable, Sendable {
 }
 
 extension DeviceType {
+    /// For sentences such as "Turn the mouse off".
+    public var noun: String { self == .other ? "device" : rawValue }
+
     /// The kind of device, from the main usages of its HID interfaces. Nil if they do not tell.
     public init?(primaryUsages: [HIDUsage]) {
         let usages = primaryUsages.filter { $0.page == 1 }.map(\.usage)

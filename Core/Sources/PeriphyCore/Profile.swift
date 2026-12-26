@@ -56,13 +56,15 @@ public struct Profile: Codable, Equatable, Sendable, Identifiable {
 }
 
 public enum DeviceType: String, Codable, Sendable {
-    case mouse, keyboard, headset, controller
+    case mouse, keyboard, headset, controller, other
 }
 
 public enum ProfileStatus: String, Codable, Sendable {
     case maintainerTested = "maintainer-tested"
     case communityTested = "community-tested"
     case untested
+    /// Made by the "Learn this device" tutorial. Nobody has checked it.
+    case unverified
 }
 
 public enum Access: String, Codable, Sendable {
@@ -258,7 +260,7 @@ public struct HIDMatch: Codable, Equatable, Sendable {
     }
 }
 
-public struct HIDUsage: Equatable, Sendable {
+public struct HIDUsage: Hashable, Sendable {
     public let page: Int
     public let usage: Int
 
@@ -303,6 +305,14 @@ public enum HIDPolicy {
             && interface.primary == HIDUsage(page: usagePage, usage: usage)
             && !interface.all.isEmpty
             && !([interface.primary] + interface.all).contains { carriesInput(usagePage: $0.page, usage: $0.usage) }
+    }
+
+    /// Whether the tutorial may open an interface no profile names. Stricter than `mayOpen`: every
+    /// usage must be vendor-specific, so an interface that also has keys, movement or media keys is out.
+    public static func mayLearn(_ interface: HIDInterface) -> Bool {
+        !interface.all.isEmpty && ([interface.primary] + interface.all).allSatisfy {
+            (0xFF00...0xFFFF).contains($0.page) || $0 == HIDUsage(page: 1, usage: 0)
+        }
     }
 }
 

@@ -36,7 +36,7 @@ final class RingIcon {
         case .keyboard?: return "keyboard.fill"
         case .headset?: return "headphones"
         case .controller?: return "gamecontroller.fill"
-        case nil: return "circle.fill"
+        case .other?, nil: return "circle.fill"
         }
     }
 

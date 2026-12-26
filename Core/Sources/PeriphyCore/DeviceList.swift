@@ -76,6 +76,15 @@ public struct DeviceList: Sendable {
         }
     }
 
+    /// The same devices with other profiles. Connections have to be reported again.
+    /// `saved` is asked only for profiles that were not in use yet.
+    public func reloaded(profiles: [Profile], saved: (String) -> BatteryState.Saved?) -> DeviceList {
+        let states = Dictionary(uniqueKeysWithValues: sessions.filter { $0.profile != nil }.map { ($0.id, $0.state.saved) })
+        var new = DeviceList(profiles: profiles, settings: settings) { states[$0] ?? saved($0) }
+        new.warnedLow = warnedLow.union(sessions.filter { $0.profile == nil && $0.state.saved.warnedLow }.map(\.id))
+        return new
+    }
+
     /// Changes one device. Unknown IDs are ignored.
     public mutating func update(_ id: String, _ change: (inout DeviceSession) -> [BatteryState.Notice])
         -> [DeviceNotice] {
@@ -188,6 +197,21 @@ public struct DeviceList: Sendable {
         choose(id) { $0.chargeReminderHours = hours }
     }
 
+    /// Nil means to ask again.
+    public mutating func chooseProfile(_ source: ProfileSource?, forLearned id: String) {
+        settings.profileChoices[id] = source
+    }
+
+    /// Takes over the names from the tutorial, so the device does not start out as "Wireless-Receiver".
+    /// The user's own name is kept only if the device does not report it itself.
+    public mutating func learned(_ id: String, name: String, wiredName: String?, bluetoothName: String?) {
+        changeRecord(id) { record in
+            record.wiredName = wiredName ?? record.wiredName
+            record.bluetoothName = bluetoothName ?? record.bluetoothName
+            record.customName = name == record.learnedName ? nil : name
+        }
+    }
+
     /// Also remembers the name of a device without a profile, so the settings can list it while it is away.
     private mutating func choose(_ id: String, _ change: (inout DeviceRecord) -> Void) {
         let hasProfile = sessions.contains { $0.id == id && $0.profile != nil }
@@ -208,6 +232,7 @@ public struct DeviceList: Sendable {
     }
 
     /// The devices in the settings window: those in the menu, and the ones with settings that are away.
+    /// A profile that was deleted or replaced by another one is no device, so its settings are left out.
     public func options() -> [DeviceOptions] {
         let shown = sessions.filter(\.isKnown).map { session in
             let detected = session.detectedName ?? session.profile?.name ?? ""
@@ -223,7 +248,7 @@ public struct DeviceList: Sendable {
         }
         let away = settings.devices.keys.filter { id in
             !shown.contains { $0.id == id } && !sessions.contains { $0.id == id }
-                && (settings.devices[id]!.hasChoices || settings.pinnedDeviceID == id)
+                && ((settings.devices[id]!.hasChoices && DeviceKey.isKey(id)) || settings.pinnedDeviceID == id)
         }
         return shown + away.sorted().map { id in
             options(id, detected: settings.devices[id]!.learnedName ?? "Unknown device", isConnected: false,

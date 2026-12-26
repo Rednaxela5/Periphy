@@ -14,6 +14,9 @@ final class StatusItemController: NSObject {
 
     /// The device rows at the top of the menu, below the header.
     private var deviceRows: [DeviceRow] = []
+    /// Unknown receivers, below the devices.
+    private var receiverRows: [NSMenuItem] = []
+    private let onLearn: (UnknownReceiver) -> Void
 
     // Shown only while macOS refuses access.
     private let inputMonitoringRow = NSMenuItem(title: "Allow Input Monitoring…",
@@ -28,8 +31,9 @@ final class StatusItemController: NSObject {
     private let demo: DemoMode
     #endif
 
-    init(model: AppModel, settingsItem: NSMenuItem) {
+    init(model: AppModel, settingsItem: NSMenuItem, onLearn: @escaping (UnknownReceiver) -> Void) {
         self.model = model
+        self.onLearn = onLearn
         #if DEBUG
         demo = DemoMode(model: model)
         #endif
@@ -53,6 +57,7 @@ final class StatusItemController: NSObject {
 
         // The published values arrive before the properties change, so use the values themselves.
         model.$status.sink { [weak self] status in self?.show(status) }.store(in: &subscriptions)
+        model.$unknownReceivers.sink { [weak self] in self?.show($0) }.store(in: &subscriptions)
         model.$inputMonitoringDenied.combineLatest(model.$bluetoothDenied).sink { [weak self] input, bluetooth in
             guard let self else { return }
             for row in [inputMonitoringRow, inputMonitoringNote] { row.isHidden = !input }
@@ -87,6 +92,27 @@ final class StatusItemController: NSObject {
         for (row, device) in zip(deviceRows, status.devices) {
             row.show(device.status, image: icon.image(for: device.status.icon, type: device.status.type))
         }
+    }
+
+    private func show(_ receivers: [UnknownReceiver]) {
+        for row in receiverRows { menu.removeItem(row) }
+        receiverRows = receivers.map { receiver in
+            let row = NSMenuItem(title: "", action: #selector(learn(_:)), keyEquivalent: "")
+            let size = NSFont.menuFont(ofSize: 0).pointSize
+            let text = NSMutableAttributedString(string: receiver.name + "\n", attributes: [.font: NSFont.menuFont(ofSize: 0)])
+            text.append(NSAttributedString(string: "Battery not supported yet — Learn this device…",
+                                           attributes: [.font: NSFont.menuFont(ofSize: size - 1)]))
+            row.attributedTitle = text
+            row.image = icon.image(for: .waiting, type: receiver.suggestedType)
+            row.representedObject = receiver
+            row.target = self
+            return row
+        }
+        for (index, row) in receiverRows.enumerated() { menu.insertItem(row, at: 1 + deviceRows.count + index) }
+    }
+
+    @objc private func learn(_ sender: NSMenuItem) {
+        if let receiver = sender.representedObject as? UnknownReceiver { onLearn(receiver) }
     }
 
     /// Reuses the rows of devices that are still there.

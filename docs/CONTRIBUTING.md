@@ -1,6 +1,6 @@
 # Contributing
 
-Stub. Full steps will follow once the profile schema and checker exist.
+Stub. Full steps for sharing a profile will follow.
 
 ## Device profiles
 
@@ -8,6 +8,26 @@ Stub. Full steps will follow once the profile schema and checker exist.
 - Profiles are data only, never code.
 - Include real sample messages with the values they should produce.
 - The draft format is in [PROJECT_FACTS.md](PROJECT_FACTS.md).
+
+The easiest start is the app itself: plug in the receiver and choose "Learn this
+device…" in the menu. The profile is saved in
+`~/Library/Application Support/Periphy/profiles/`. Check it with
+`python3 tools/check_profiles.py FOLDER`.
+
+## Receivers that cannot be learned yet
+
+Some receivers send nothing on their own and only answer when asked. Version 1
+of Periphy never sends anything to a device, so it cannot read them. Others send
+messages in which the tutorial finds no level.
+
+You can still help. Open an issue with:
+
+- The name of the device and its receiver, with vendor and product ID
+- Whether the maker's own app shows the battery level over the receiver
+- What the tutorial said, including "What Periphy saw"
+
+Please do not send commands to a device to find out more. A wrong one can change
+its settings or damage it.
 
 ## Privacy and safety
 

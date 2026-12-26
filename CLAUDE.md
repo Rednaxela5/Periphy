@@ -165,10 +165,27 @@ game controllers (rule 3). A name that fits one profile joins that profile's
 device; the rules are in `DeviceList`. macOS may ask for the Bluetooth permission
 again after a rebuild, because the app is signed ad hoc.
 
+Learn this device (`LearnWindow`, `LearnModel`, `LearnView`):
+
+- `USBWatcher` lists USB interfaces without opening anything. `UnknownReceiver.find` picks
+  receivers no profile fits. Apple devices and anything that looks like a game controller
+  (gamepad usages, or the maker named in a controller profile) are left out.
+- `LearnRecorder` opens an interface only if `HIDPolicy.mayLearn` allows it: every usage must
+  be vendor-specific (page 0xFF00 and above, or 1/0). It only listens. Recordings stay in
+  memory; a few battery messages become the samples of the profile.
+- Saving replays the recording through the new profile, so the level shows at once.
+- The analysis is `LearnAnalysis` in Core. A step can start with messages from before the user
+  acted, so it looks for the change within a step. Weak candidates never become a profile.
+- `LearnedProfile` builds the JSON, sends it through `ProfileLoader` and checks the samples.
+- `ProfileLibrary` decides which profiles are in use. Where a user profile and a built-in one
+  are for the same device, the app asks once and keeps the answer in `profileChoices`.
+- `AppModel.reloadProfiles` replaces `DeviceList` and `HIDService` without a restart.
+- Demo > Pretend the AJ179 Is Unknown hides its profiles until the app quits.
+
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
 one old file), and in `~/Library/Application Support/Periphy/`
 `state-<profile id>.json` and `settings.json` (a damaged one becomes
-`settings-damaged.json`).
+`settings-damaged.json`). Learned profiles are in `profiles/<id>.json` there.
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
 

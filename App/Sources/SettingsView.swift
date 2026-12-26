@@ -2,23 +2,8 @@ import PeriphyCore
 import ServiceManagement
 import SwiftUI
 
-struct SettingsView: View {
-    let model: AppModel
-    let notifications: NotificationService
-
-    var body: some View {
-        TabView {
-            GeneralSettings(model: model, notifications: notifications)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            DeviceSettings(model: model)
-                .tabItem { Label("Devices", systemImage: "computermouse") }
-        }
-        .padding(.top, 10)
-        .frame(width: 460, height: 420)
-    }
-}
-
-private struct GeneralSettings: View {
+/// The tabs of the settings window. `SettingsWindow` puts them in its toolbar.
+struct GeneralSettings: View {
     @ObservedObject var model: AppModel
     @ObservedObject var notifications: NotificationService
     @State private var loginStatus = SMAppService.mainApp.status
@@ -29,7 +14,7 @@ private struct GeneralSettings: View {
             Section {
                 Toggle("Launch at login", isOn: Binding(get: { loginStatus == .enabled }, set: setLaunchAtLogin))
                 if loginStatus == .requiresApproval {
-                    LabeledContent("macOS needs your OK in Login Items.") {
+                    row("macOS needs your OK in Login Items.") {
                         Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
@@ -45,22 +30,34 @@ private struct GeneralSettings: View {
             }
             if notifications.isDenied {
                 Section("Notifications") {
-                    LabeledContent("Notifications are off for Periphy.") {
+                    row("Notifications are off for Periphy.") {
                         Button("Open System Settings…") { notifications.openSystemSettings() }
                     }
                 }
             }
             Section {
-                LabeledContent("Raw messages from dongles") {
+                row("Raw messages from dongles") {
                     Button("Open Report Log") { model.openReportLog() }.disabled(!model.hasReportLog)
                 }
             }
         }
         .formStyle(.grouped)
+        // As tall as its rows, so the window has no empty space.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: SettingsWindow.width)
         .task { await refresh() }
         // The user may have changed something in System Settings.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refresh() }
+        }
+    }
+
+    /// `LabeledContent` lines up the texts, which leaves a button too high in its row.
+    private func row(_ title: String, @ViewBuilder button: () -> some View) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            button()
         }
     }
 
@@ -80,20 +77,29 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct DeviceSettings: View {
+struct DeviceSettings: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        if model.options.isEmpty {
-            Text("Devices appear here once they have been connected.")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Form {
-                ForEach(model.options) { section(for: $0) }
+        Group {
+            if model.options.isEmpty {
+                Text("Devices appear here once they have been connected.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Form {
+                    ForEach(model.options) { section(for: $0) }
+                }
+                .formStyle(.grouped)
             }
-            .formStyle(.grouped)
         }
+        // The list can be long, so this tab scrolls.
+        .frame(width: SettingsWindow.width, height: 420)
+    }
+
+    private static func after(_ hours: Double) -> String {
+        if hours < 1 { return "After \(Int((hours * 60).rounded())) minutes" }
+        return "After \(hours.formatted()) \(hours == 1 ? "hour" : "hours")"
     }
 
     private func section(for device: DeviceOptions) -> some View {
@@ -101,17 +107,24 @@ private struct DeviceSettings: View {
             TextField("Name", text: Binding(get: { device.customName }, set: { model.rename(device.id, to: $0) }),
                       prompt: Text(device.detectedName))
             if let threshold = device.lowBatteryThreshold {
-                LabeledContent("Low battery alert") {
-                    Stepper("\(threshold)%",
-                            value: Binding(get: { threshold }, set: { model.setLowBatteryThreshold(device.id, $0) }),
-                            in: AppSettings.thresholds, step: 5)
+                Picker("Low battery alert",
+                       selection: Binding(get: { threshold }, set: { model.setLowBatteryThreshold(device.id, $0) })) {
+                    ForEach(AppSettings.thresholdChoices(including: threshold), id: \.self) { Text("At \($0)%").tag($0) }
                 }
             }
             if let hours = device.chargeReminderHours {
-                LabeledContent("Charge reminder after") {
-                    Stepper("\(hours.formatted()) \(hours == 1 ? "hour" : "hours")",
-                            value: Binding(get: { hours }, set: { model.setChargeReminderHours(device.id, $0) }),
-                            in: AppSettings.reminderHours, step: 0.5)
+                Picker("Charge reminder",
+                       selection: Binding(get: { hours }, set: { model.setChargeReminderHours(device.id, $0) })) {
+                    ForEach(AppSettings.reminderChoices(including: hours), id: \.self) { Text(Self.after($0)).tag($0) }
+                }
+            }
+            if let conflict = model.conflicts.first(where: { $0.id == device.id || $0.bundledIDs.contains(device.id) }) {
+                Picker("Profile", selection: Binding(
+                    get: { model.settings.profileChoices[conflict.id] ?? .bundled },
+                    set: { model.choose($0, for: conflict) }
+                )) {
+                    Text("Built-in").tag(ProfileSource.bundled)
+                    Text("My own").tag(ProfileSource.user)
                 }
             }
         } header: {

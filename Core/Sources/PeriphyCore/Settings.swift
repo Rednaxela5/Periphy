@@ -23,6 +23,11 @@ public enum DeviceKey {
         clean(serial).map { "controller-serial-\($0)" } ?? "controller-\(name)-\(category)"
     }
 
+    /// Whether an ID is one of these keys. The IDs of profiles are not.
+    static func isKey(_ id: String) -> Bool {
+        ["bluetooth-", "usb-", "receiver-", "controller-"].contains(where: id.hasPrefix)
+    }
+
     private static func hexPair(_ vendorID: Int, _ productID: Int) -> String {
         [vendorID, productID].map { formatHex($0, digits: 4).dropFirst(2) }.joined(separator: "-")
     }
@@ -85,14 +90,27 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let thresholds = 5...95
     public static let reminderHours = 0.5...24.0
 
+    /// The values offered in the settings. One that is set but not in the list, such as a profile's
+    /// own reminder time, is added.
+    public static func thresholdChoices(including current: Int) -> [Int] {
+        Set([5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, current]).sorted()
+    }
+
+    public static func reminderChoices(including current: Double) -> [Double] {
+        Set([0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 24, current]).sorted()
+    }
+
     /// Whether the level is shown next to the ring in the menu bar.
     public var showsText = true
     /// The device in the menu bar. Nil means automatic.
     public var pinnedDeviceID: String?
     /// By device ID: the profile ID, or the device's own key.
     public var devices: [String: DeviceRecord] = [:]
+    /// Which profile to use where a learned one and a built-in one are for the same device.
+    /// By the ID of the learned profile.
+    public var profileChoices: [String: ProfileSource] = [:]
 
-    enum CodingKeys: String, CodingKey { case showsText, pinnedDeviceID, devices }
+    enum CodingKeys: String, CodingKey { case showsText, pinnedDeviceID, devices, profileChoices }
 
     public init() {}
 
@@ -101,6 +119,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         showsText = try c.decodeIfPresent(Bool.self, forKey: .showsText) ?? true
         pinnedDeviceID = try c.decodeIfPresent(String.self, forKey: .pinnedDeviceID)
         devices = try c.decodeIfPresent([String: DeviceRecord].self, forKey: .devices) ?? [:]
+        profileChoices = try c.decodeIfPresent([String: ProfileSource].self, forKey: .profileChoices) ?? [:]
     }
 }
 

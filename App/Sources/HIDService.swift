@@ -29,7 +29,7 @@ final class HIDService {
         let usb: USBDevice
         /// The interface to listen to. Nil for wired devices and dongles that report nothing.
         let match: HIDMatch?
-        var listener: Listener?
+        var listener: ReportListener?
         var lastError: IOReturn = kIOReturnSuccess
     }
 
@@ -49,6 +49,7 @@ final class HIDService {
     private var retryTimer: Timer?
     private var pauseCount = 0
     private var paused = false
+    private var observers: [NSObjectProtocol] = []
 
     init(profiles: [Profile], onEvent: @escaping (Event) -> Void) {
         // Game controllers are left to `ControllerService`. Their interfaces must never be opened.
@@ -56,7 +57,7 @@ final class HIDService {
         self.onEvent = onEvent
     }
 
-    /// Call once. The service must live as long as the app, because the callbacks point to it.
+    /// Call once. The callbacks point to the service, so call `stop` before releasing it.
     func start() {
         IOHIDManagerSetDeviceMatchingMultiple(manager, matchingDictionaries() as CFArray)
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -82,12 +83,25 @@ final class HIDService {
         publish()
 
         let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pause(for: Self.longestPauseSeconds) }
+        for (name, seconds) in [(NSWorkspace.willSleepNotification, Self.longestPauseSeconds),
+                                (NSWorkspace.didWakeNotification, Self.settleSeconds)] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pause(for: seconds) }
+            })
         }
-        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pause(for: Self.settleSeconds) }
-        }
+    }
+
+    /// Closes everything. The service cannot be started again.
+    func stop() {
+        paused = true
+        pauseCount += 1
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        retryTimer?.invalidate()
+        for device in devices.values { device.listener?.stop() }
+        devices = [:]
     }
 
     // MARK: Finding devices
@@ -148,7 +162,8 @@ final class HIDService {
         for device in listed { add(device) }
     }
 
-    private static func interface(of device: IOHIDDevice) -> HIDInterface? {
+    /// Reads only what macOS lists about a device. This does not open it.
+    static func interface(of device: IOHIDDevice) -> HIDInterface? {
         func number(_ key: String) -> Int? { IOHIDDeviceGetProperty(device, key as CFString) as? Int }
         guard let vendorID = number(kIOHIDVendorIDKey), let productID = number(kIOHIDProductIDKey),
               let page = number(kIOHIDPrimaryUsagePageKey), let usage = number(kIOHIDPrimaryUsageKey)
@@ -170,7 +185,7 @@ final class HIDService {
             return
         }
         let profileID = entry.link.profileID
-        let listener = Listener(device: device) { [weak self] bytes in
+        let listener = ReportListener(device: device) { [weak self] bytes in
             self?.onEvent(.report(profileID: profileID, bytes: bytes))
         }
         let result = listener.start()
@@ -240,47 +255,5 @@ final class HIDService {
                 self.publish()
             }
         }
-    }
-}
-
-/// Receives input reports from one opened interface.
-@MainActor
-private final class Listener {
-    private let device: IOHIDDevice
-    private let onReport: ([UInt8]) -> Void
-    private let buffer: UnsafeMutableBufferPointer<UInt8>
-
-    init(device: IOHIDDevice, onReport: @escaping ([UInt8]) -> Void) {
-        self.device = device
-        self.onReport = onReport
-        let size = IOHIDDeviceGetProperty(device, kIOHIDMaxInputReportSizeKey as CFString) as? Int ?? 0
-        buffer = .allocate(capacity: max(size, 64))
-        buffer.initialize(repeating: 0)
-    }
-
-    deinit {
-        buffer.deallocate()
-    }
-
-    /// Not exclusive, so other apps can still use the device.
-    func start() -> IOReturn {
-        let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
-        guard result == kIOReturnSuccess, let base = buffer.baseAddress else { return result }
-        IOHIDDeviceRegisterInputReportCallback(device, base, buffer.count, { context, result, _, _, _, report, length in
-            guard result == kIOReturnSuccess, let context, length > 0 else { return }
-            let bytes = Array(UnsafeBufferPointer(start: report, count: length))
-            let listener = Unmanaged<Listener>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated { listener.onReport(bytes) }
-        }, Unmanaged.passUnretained(self).toOpaque())
-        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        return result
-    }
-
-    /// Must be called before the listener is released.
-    func stop() {
-        guard let base = buffer.baseAddress else { return }
-        IOHIDDeviceRegisterInputReportCallback(device, base, buffer.count, nil, nil)
-        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 }
