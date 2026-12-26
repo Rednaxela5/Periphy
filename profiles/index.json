@@ -18,6 +18,12 @@
       "id": "gamesir-nova-lite",
       "schema": 1,
       "sha256": "7892d2540744337e48bca916e54ac493e2a6789af976ff10b84db756227d86cb"
+    },
+    {
+      "file": "test/periphy-test-mouse.json",
+      "id": "periphy-test-mouse",
+      "schema": 1,
+      "sha256": "9b72eb16a277da7b9a1ae1c6050f3aeba0ba4451eaf4edc3b65482411031161d"
     }
   ]
 }
