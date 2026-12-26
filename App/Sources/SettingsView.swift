@@ -79,16 +79,28 @@ struct GeneralSettings: View {
 
 struct DeviceSettings: View {
     @ObservedObject var model: AppModel
+    let share: (Profile) -> Void
 
     var body: some View {
         Group {
-            if model.options.isEmpty {
+            if model.options.isEmpty, model.ownProfiles.isEmpty {
                 Text("Devices appear here once they have been connected.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Form {
                     ForEach(model.options) { section(for: $0) }
+                    if !model.ownProfiles.isEmpty {
+                        Section("Your Profiles") {
+                            ForEach(model.ownProfiles) { profile in
+                                HStack {
+                                    Text(profile.name)
+                                    Spacer()
+                                    Button("Share…") { share(profile) }
+                                }
+                            }
+                        }
+                    }
                 }
                 .formStyle(.grouped)
             }
@@ -118,12 +130,12 @@ struct DeviceSettings: View {
                     ForEach(AppSettings.reminderChoices(including: hours), id: \.self) { Text(Self.after($0)).tag($0) }
                 }
             }
-            if let conflict = model.conflicts.first(where: { $0.id == device.id || $0.bundledIDs.contains(device.id) }) {
+            if let conflict = model.conflicts.first(where: { $0.id == device.id || $0.officialIDs.contains(device.id) }) {
                 Picker("Profile", selection: Binding(
                     get: { model.settings.profileChoices[conflict.id] ?? .bundled },
                     set: { model.choose($0, for: conflict) }
                 )) {
-                    Text("Built-in").tag(ProfileSource.bundled)
+                    Text("Official").tag(ProfileSource.bundled)
                     Text("My own").tag(ProfileSource.user)
                 }
             }

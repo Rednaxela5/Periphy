@@ -80,14 +80,7 @@ public struct LearnAnalysis: Equatable, Sendable {
         public let explanation: String
 
         /// Such as "byte 2, percent".
-        public var place: String {
-            switch format {
-            case .percent(let byte): return "byte \(byte), percent"
-            case .voltage(let low, let high, _): return "bytes \(min(low, high)) and \(max(low, high)), voltage"
-            case .steps(let byte, let max): return "byte \(byte), \(max) steps"
-            case .lookup(let byte, _): return "byte \(byte), codes"
-            }
-        }
+        public var place: String { format.place }
     }
 
     /// A byte that is 1 or 0.

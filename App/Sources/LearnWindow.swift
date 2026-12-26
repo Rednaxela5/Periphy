@@ -6,18 +6,20 @@ import SwiftUI
 @MainActor
 final class LearnWindow: NSObject, NSWindowDelegate {
     private let app: AppModel
+    private let share: (Profile) -> Void
     private var window: NSWindow?
     private var model: LearnModel?
 
-    init(app: AppModel) {
+    init(app: AppModel, share: @escaping (Profile) -> Void) {
         self.app = app
+        self.share = share
     }
 
     func show(_ receiver: UnknownReceiver) {
         // A tutorial that is already running is not thrown away.
         if window == nil {
             let model = LearnModel(receiver: receiver, app: app)
-            let view = LearnView(model: model) { [weak self] in self?.window?.close() }
+            let view = LearnView(model: model, share: share) { [weak self] in self?.window?.close() }
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Learn This Device"
             window.styleMask = [.titled, .closable, .miniaturizable]

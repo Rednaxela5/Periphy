@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notifications = NotificationService()
     private var settings: SettingsWindow?
     private var learn: LearnWindow?
+    private var updates: UpdateService?
     private var statusItem: StatusItemController?
     private var subscriptions: Set<AnyCancellable> = []
     private var isAsking = false
@@ -22,13 +23,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        settings = SettingsWindow(model: model, notifications: notifications)
-        let learn = LearnWindow(app: model)
+        let shareWindow = ShareWindow(app: model)
+        let share: (Profile) -> Void = { shareWindow.show($0) }
+        settings = SettingsWindow(model: model, notifications: notifications, share: share)
+        let learn = LearnWindow(app: model, share: share)
+        let updates = UpdateService(store: model.downloads) { [model] in model.reloadProfiles() }
+        self.updates = updates
         self.learn = learn
-        statusItem = StatusItemController(model: model, settingsItem: settingsItem()) { learn.show($0) }
+        statusItem = StatusItemController(model: model, updates: updates, settingsItem: settingsItem()) { learn.show($0) }
         NSApp.mainMenu = SettingsWindow.mainMenu(settings: settingsItem())
         model.notices.sink { [weak self] in self?.notifications.show($0) }.store(in: &subscriptions)
         model.start()
+        updates.start()
         // After the current change is done, because the answer changes the model again. Not on the main
         // queue: Bluetooth uses it too, and would wait until the question is answered.
         model.$undecided.receive(on: RunLoop.main).sink { [weak self] _ in self?.askForProfile() }.store(in: &subscriptions)
@@ -40,9 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isAsking = true
         let alert = NSAlert()
         alert.messageText = "Two profiles for “\(conflict.name)”"
-        alert.informativeText = "Periphy has a built-in profile for this device, and there is one of your own. "
+        alert.informativeText = "Periphy has an official profile for this device, and there is one of your own. "
             + "Which one should it use? You can change this in the settings."
-        alert.addButton(withTitle: "Use Built-in")
+        alert.addButton(withTitle: "Use Official")
         alert.addButton(withTitle: "Use My Own")
         NSApp.activate(ignoringOtherApps: true)
         let answer = alert.runModal()

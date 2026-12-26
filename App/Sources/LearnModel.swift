@@ -49,6 +49,7 @@ final class LearnModel: ObservableObject {
     @Published var levelLooksRight = false
     @Published private(set) var saveError: String?
     @Published private(set) var savedFile: URL?
+    @Published private(set) var savedProfile: Profile?
     /// What the menu shows for the device right after saving.
     @Published private(set) var savedLevel: String?
 
@@ -332,6 +333,7 @@ final class LearnModel: ObservableObject {
         do {
             let profile = try app.save(learned, recording: messages)
             savedLevel = app.status(of: profile.id)?.title
+            savedProfile = profile
             savedFile = app.userProfiles.file(for: profile.id)
             show(.saved)
         } catch {

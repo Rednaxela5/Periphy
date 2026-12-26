@@ -4,6 +4,7 @@ import SwiftUI
 
 struct LearnView: View {
     @ObservedObject var model: LearnModel
+    let share: (Profile) -> Void
     let close: () -> Void
 
     @State private var asksToReplace = false
@@ -226,6 +227,7 @@ struct LearnView: View {
         VStack(alignment: .leading, spacing: 16) {
             found("\(model.name) is in the menu", detail: savedDetail)
             Text("The profile is unverified: nobody has checked it yet. If the level looks wrong, delete the file and restart Periphy.")
+            Text("You can share it, so it works right away for others with the same \(model.type == .other ? "device" : model.type.noun).")
             Button("Show Profile in Finder") {
                 if let file = model.savedFile { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             }
@@ -245,7 +247,12 @@ struct LearnView: View {
             Spacer()
             if model.canGoBack, model.screen != .result { Button("Back") { model.back() } }
             switch model.screen {
-            case .controller, .saved:
+            case .controller:
+                Button("Done", action: close).keyboardShortcut(.defaultAction)
+            case .saved:
+                Button("Share…") {
+                    if let profile = model.savedProfile { share(profile) }
+                }
                 Button("Done", action: close).keyboardShortcut(.defaultAction)
             case .result:
                 Button("Try Again") { model.tryAgain() }

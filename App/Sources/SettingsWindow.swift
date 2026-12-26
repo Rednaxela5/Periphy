@@ -1,4 +1,5 @@
 import AppKit
+import PeriphyCore
 import SwiftUI
 
 /// Opens the settings window. The app has no Dock icon, so it must bring itself to the front.
@@ -8,11 +9,13 @@ final class SettingsWindow {
 
     private let model: AppModel
     private let notifications: NotificationService
+    private let share: (Profile) -> Void
     private var window: NSWindow?
 
-    init(model: AppModel, notifications: NotificationService) {
+    init(model: AppModel, notifications: NotificationService, share: @escaping (Profile) -> Void) {
         self.model = model
         self.notifications = notifications
+        self.share = share
     }
 
     func show() {
@@ -26,7 +29,7 @@ final class SettingsWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(tab("General", "gearshape", GeneralSettings(model: model, notifications: notifications)))
-        tabs.addTabViewItem(tab("Devices", "computermouse", DeviceSettings(model: model)))
+        tabs.addTabViewItem(tab("Devices", "computermouse", DeviceSettings(model: model, share: share)))
         // The title follows the tab, as in other Mac apps.
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]

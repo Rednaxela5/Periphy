@@ -148,6 +148,25 @@ Values used by the app's tutorial:
 - "status": "unverified" marks a profile made by the "Learn this device" tutorial that nobody has checked.
 - "type": "other" is for devices that are no mouse, keyboard, headset or controller.
 
+## Published profiles
+
+The app downloads `profiles/index.json` from the `main` branch. It has to be generated from the files in `profiles/`:
+
+```json
+{
+  "schema": 1,
+  "profiles": [
+    { "file": "ajazz-aj179-v2-max.json", "schema": 1, "sha256": "64 lowercase hex digits" }
+  ]
+}
+```
+
+- "schema" at the top is the version of the index, in an entry it is the format version of that profile. The app skips profiles with a newer version than it knows and keeps the last one that worked.
+- "sha256" is the hash of the file exactly as published.
+- A profile that is no longer in the index is deleted from the downloads. A copy built into the app stays.
+- Limits: 1 MB for the index, 64 KB for a profile.
+- This works only while the repository is public.
+
 ## Learning a device
 
 How the AJ179 messages were found, as the tutorial does it now: read the true level over Bluetooth, listen to the dongle's vendor interface, do one thing at a time, and compare the messages.
@@ -185,6 +204,7 @@ Devices seen on the test Mac on 26 December 2026:
 - Learned profiles are saved on this Mac and used right away. If a built-in profile is for the same device, the user chooses once.
 - The tutorial ends for game controllers, because their receivers are never opened.
 - Learn my mouse tutorial adapts to the modes a mouse has: wired for the name, Bluetooth for the true level, then 2.4GHz.
+- Before sharing, the app looks for an official profile with the same IDs and name. If there is one, it offers to confirm it instead.
 - Sharing: one-click GitHub issue with credit, plus an email fallback for people without GitHub. No anonymous web service in version 1.
 - A GitHub Action checks submissions and opens pull requests that credit the submitter. The app downloads the merged profile list.
 - Distribution: unsigned DMG on GitHub Releases with clear Open Anyway steps. No Apple Developer membership yet.

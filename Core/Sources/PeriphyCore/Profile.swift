@@ -48,7 +48,7 @@ public struct Profile: Codable, Equatable, Sendable, Identifiable {
                           "the profile has no receiver that sends messages", at: CodingKeys.samples)
     }
 
-    private static func isValidID(_ id: String) -> Bool {
+    static func isValidID(_ id: String) -> Bool {
         id.split(separator: "-", omittingEmptySubsequences: false).allSatisfy { word in
             !word.isEmpty && word.utf8.allSatisfy { (48...57).contains($0) || (97...122).contains($0) }
         }

@@ -34,15 +34,7 @@ public struct LearnedProfile: Sendable {
         self.analysis = analysis
     }
 
-    /// The name as lowercase words. The receiver's IDs if the name has no such letters.
-    public var id: String {
-        let plain = name.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
-        // "Sam's Mouse" becomes sams-mouse.
-        let words = plain.lowercased().filter { !"'’".contains($0) }.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
-        if !words.isEmpty { return words.joined(separator: "-") }
-        let ids = [receiver.vendorID, receiver.productID].map { formatHex($0, digits: 4).dropFirst(2).lowercased() }
-        return "device-" + ids.joined(separator: "-")
-    }
+    public var id: String { Profile.makeID(name: name, vendorID: receiver.vendorID, productID: receiver.productID) }
 
     /// The profile and its file. It goes through the normal loader, so it follows every rule of the
     /// format, and its samples must give what was seen.

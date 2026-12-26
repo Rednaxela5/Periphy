@@ -21,7 +21,7 @@ logic. It holds the confirmed IDs, message formats, quirks and decisions.
 | `scripts/` | Build scripts: `run.sh` builds, signs and opens the app. |
 | `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`. |
 | `reference/python/` | Working Python prototype. Do not modify. |
-| `.github/` | Workflows and issue templates (later). |
+| `.github/` | Issue forms. Workflows follow later. |
 
 Logic that can be tested without a device belongs in `Core/`, not `App/`.
 
@@ -182,10 +182,29 @@ Learn this device (`LearnWindow`, `LearnModel`, `LearnView`):
 - `AppModel.reloadProfiles` replaces `DeviceList` and `HIDService` without a restart.
 - Demo > Pretend the AJ179 Is Unknown hides its profiles until the app quits.
 
+Sharing (`ShareView`, `ProfileShare` in Core):
+
+- `ProfileShare.fields` is everything that is shared. It is made from the profile alone, never
+  from the settings. The app opens a link or a `mailto:`; it sends nothing itself.
+- The field IDs must match `.github/ISSUE_TEMPLATE/`. A test compares them. GitHub shows only
+  the forms on `main`.
+- Links stay under 7,000 characters: first without indentation, then on one line, then the
+  profile goes to the clipboard.
+- Repository and email address are in `Project` (`UpdateService.swift`).
+
+Profile updates (`UpdateService`, `ProfileUpdates.swift` in Core):
+
+- Precedence: the user's profile if they chose it, then downloaded, then bundled. "Official"
+  means downloaded or bundled.
+- Only plain file names, HTTPS without redirects, size limits, SHA-256, then `ProfileLoader`.
+  If a profile fails, its last good version stays. Hashes are checked again when loading.
+- Once a day, after an app update, and from the menu. Requests carry no user data.
+
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
 one old file), and in `~/Library/Application Support/Periphy/`
 `state-<profile id>.json` and `settings.json` (a damaged one becomes
-`settings-damaged.json`). Learned profiles are in `profiles/<id>.json` there.
+`settings-damaged.json`). Learned profiles are in `profiles/<id>.json` there,
+downloaded ones in `downloaded-profiles/`.
 
 `App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
 

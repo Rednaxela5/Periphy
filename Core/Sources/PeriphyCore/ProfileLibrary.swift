@@ -2,43 +2,47 @@ import Foundation
 
 /// Where a profile comes from.
 public enum ProfileSource: String, Codable, Sendable {
-    /// Part of the app.
+    /// An official one: downloaded, or part of the app. The name is in saved settings.
     case bundled
     /// Learned, or put into the user's profile folder.
     case user
 }
 
-/// A user profile for a device that built-in profiles support too.
+/// A user profile for a device that official profiles support too.
 public struct ProfileConflict: Equatable, Sendable, Identifiable {
     /// The ID of the user profile.
     public let id: String
     public let name: String
-    public let bundledIDs: [String]
+    public let officialIDs: [String]
 }
 
-/// The built-in and the user's profiles, and which of them are in use.
+/// All profiles, and which of them are in use: the user's own if they chose so, then downloaded ones,
+/// then those in the app.
 public struct ProfileLibrary: Sendable {
-    public let bundled: [Profile]
+    /// The downloaded profiles, and the built-in ones for devices without a downloaded one.
+    public let official: [Profile]
     /// Without those for the same device as an earlier one, because only one can be used.
     public let user: [Profile]
     public let conflicts: [ProfileConflict]
 
-    public init(bundled: [Profile], user: [Profile]) {
+    public init(bundled: [Profile], downloaded: [Profile] = [], user: [Profile]) {
+        let official = (downloaded + bundled.filter { old in !downloaded.contains { $0.isForSameDevice(as: old) } })
+            .sorted { $0.id < $1.id }
         var kept: [Profile] = []
         for profile in user where !kept.contains(where: { $0.isForSameDevice(as: profile) }) { kept.append(profile) }
-        self.bundled = bundled
+        self.official = official
         self.user = kept
         conflicts = kept.compactMap { mine in
-            let rivals = bundled.filter { $0.isForSameDevice(as: mine) }
-            return rivals.isEmpty ? nil : .init(id: mine.id, name: mine.name, bundledIDs: rivals.map(\.id))
+            let rivals = official.filter { $0.isForSameDevice(as: mine) }
+            return rivals.isEmpty ? nil : .init(id: mine.id, name: mine.name, officialIDs: rivals.map(\.id))
         }
     }
 
-    /// Without an answer the built-in profile is used.
+    /// Without an answer the official profile is used.
     public func active(choices: [String: ProfileSource]) -> [Profile] {
         let lost = conflicts.filter { choices[$0.id] != .user }.map(\.id)
-        let replaced = conflicts.filter { choices[$0.id] == .user }.flatMap(\.bundledIDs)
-        return bundled.filter { !replaced.contains($0.id) } + user.filter { !lost.contains($0.id) }
+        let replaced = conflicts.filter { choices[$0.id] == .user }.flatMap(\.officialIDs)
+        return official.filter { !replaced.contains($0.id) } + user.filter { !lost.contains($0.id) }
     }
 
     public func undecided(choices: [String: ProfileSource]) -> [ProfileConflict] {

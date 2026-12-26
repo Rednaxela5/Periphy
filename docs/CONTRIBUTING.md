@@ -9,8 +9,14 @@ Stub. Full steps for sharing a profile will follow.
 - Include real sample messages with the values they should produce.
 - The draft format is in [PROJECT_FACTS.md](PROJECT_FACTS.md).
 
-The easiest start is the app itself: plug in the receiver and choose "Learn this
-device…" in the menu. The profile is saved in
+The easiest way is the app itself: plug in the receiver and choose "Learn this
+device…" in the menu. Then press "Share…". Periphy shows what will be shared and
+opens a filled in form on GitHub, or an email. You send it yourself.
+
+Is your device supported already? Tell us whether it works with the form
+"Confirm a device".
+
+The profile is saved in
 `~/Library/Application Support/Periphy/profiles/`. Check it with
 `python3 tools/check_profiles.py FOLDER`.
 

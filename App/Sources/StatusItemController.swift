@@ -27,12 +27,16 @@ final class StatusItemController: NSObject {
     private let accessSeparator = NSMenuItem.separator()
     private let logRow = NSMenuItem(title: "Open Report Log", action: #selector(openReportLog), keyEquivalent: "")
 
+    private let updates: UpdateService
+    private let updateRow = NSMenuItem(title: "", action: #selector(checkForDevices), keyEquivalent: "")
+
     #if DEBUG
     private let demo: DemoMode
     #endif
 
-    init(model: AppModel, settingsItem: NSMenuItem, onLearn: @escaping (UnknownReceiver) -> Void) {
+    init(model: AppModel, updates: UpdateService, settingsItem: NSMenuItem, onLearn: @escaping (UnknownReceiver) -> Void) {
         self.model = model
+        self.updates = updates
         self.onLearn = onLearn
         #if DEBUG
         demo = DemoMode(model: model)
@@ -43,10 +47,10 @@ final class StatusItemController: NSObject {
         let header = InfoRow(.heading)
         header.show("Devices")
         menu.items = [header, .separator(), inputMonitoringRow, inputMonitoringNote, bluetoothRow, bluetoothNote, accessSeparator,
-                      logRow, .separator()]
+                      updateRow, logRow, .separator()]
         inputMonitoringNote.show("macOS needs your OK before Periphy can read the dongle.")
         bluetoothNote.show("macOS needs your OK before Periphy can read Bluetooth devices.")
-        for row in [inputMonitoringRow, bluetoothRow, logRow] { row.target = self }
+        for row in [inputMonitoringRow, bluetoothRow, logRow, updateRow] { row.target = self }
         #if DEBUG
         menu.addItem(demo.menuItem)
         menu.addItem(.separator())
@@ -57,6 +61,9 @@ final class StatusItemController: NSObject {
 
         // The published values arrive before the properties change, so use the values themselves.
         model.$status.sink { [weak self] status in self?.show(status) }.store(in: &subscriptions)
+        updates.$isChecking.sink { [weak self] isChecking in
+            self?.updateRow.title = isChecking ? "Checking for New Devices…" : "Check for New Devices"
+        }.store(in: &subscriptions)
         model.$unknownReceivers.sink { [weak self] in self?.show($0) }.store(in: &subscriptions)
         model.$inputMonitoringDenied.combineLatest(model.$bluetoothDenied).sink { [weak self] input, bluetooth in
             guard let self else { return }
@@ -73,6 +80,10 @@ final class StatusItemController: NSObject {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(name)") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func checkForDevices() {
+        updates.checkAndTell()
     }
 
     @objc private func openReportLog() {
@@ -157,6 +168,7 @@ private final class DeviceRow: NSMenuItem {
 extension StatusItemController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         // There is no log until the first report arrives.
-        item !== logRow || model.hasReportLog
+        if item === logRow { return model.hasReportLog }
+        return item !== updateRow || !updates.isChecking
     }
 }

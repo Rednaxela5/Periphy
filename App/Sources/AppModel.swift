@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var conflicts: [ProfileConflict]
     /// Those where the user has not chosen one yet.
     @Published private(set) var undecided: [ProfileConflict]
+    /// The user's own profiles, in use or not.
+    @Published private(set) var ownProfiles: [Profile]
     /// What the connected Bluetooth devices report, by peripheral ID.
     @Published private(set) var bluetoothReadings: [String: BluetoothReading] = [:]
 
@@ -39,6 +41,7 @@ final class AppModel: ObservableObject {
     let log: ReportLog
     let watcher = USBWatcher()
     let userProfiles: UserProfileStore
+    let downloads: DownloadedProfileStore
 
     /// Shown instead of the real devices while set. The real ones keep being read and saved.
     var demo: ((Date) -> MenuStatus)? {
@@ -63,14 +66,16 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var receiverSubscription: AnyCancellable?
 
-    init(bundled: [Profile], userProfiles: UserProfileStore, store: StateStore, settingsStore: SettingsStore, log: ReportLog) {
+    init(bundled: [Profile], userProfiles: UserProfileStore, downloads: DownloadedProfileStore, store: StateStore,
+         settingsStore: SettingsStore, log: ReportLog) {
         self.bundled = bundled
         self.userProfiles = userProfiles
+        self.downloads = downloads
         self.store = store
         self.settingsStore = settingsStore
         self.log = log
         let now = Date()
-        let library = ProfileLibrary(bundled: bundled, user: Self.load(userProfiles))
+        let library = ProfileLibrary(bundled: bundled, downloaded: downloads.load(), user: Self.load(userProfiles))
         let saved = settingsStore.load()
         let profiles = library.active(choices: saved.profileChoices)
         let list = DeviceList(profiles: profiles, settings: saved) { store.load(profileID: $0) }
@@ -78,6 +83,7 @@ final class AppModel: ObservableObject {
         self.profiles = profiles
         self.list = list
         conflicts = library.conflicts
+        ownProfiles = library.user
         undecided = library.undecided(choices: saved.profileChoices)
         settings = list.settings
         options = list.options()
@@ -116,6 +122,7 @@ final class AppModel: ObservableObject {
         let folder = library.appendingPathComponent("Application Support/Periphy")
         return AppModel(bundled: bundledProfiles(),
                         userProfiles: UserProfileStore(folder: folder.appendingPathComponent("profiles")),
+                        downloads: DownloadedProfileStore(folder: folder.appendingPathComponent("downloaded-profiles")),
                         store: StateStore(folder: folder),
                         settingsStore: SettingsStore(folder: folder),
                         log: ReportLog(folder: library.appendingPathComponent("Logs/Periphy")))
@@ -215,6 +222,9 @@ final class AppModel: ObservableObject {
 
     // MARK: Profiles
 
+    /// Downloaded and built-in profiles.
+    var officialProfiles: [Profile] { library.official }
+
     /// The user's other profiles for the same device. Only one can stay.
     func rivals(of profile: Profile) -> [Profile] {
         Self.load(userProfiles).filter { $0.isForSameDevice(as: profile) }
@@ -251,21 +261,23 @@ final class AppModel: ObservableObject {
         reloadProfiles()
     }
 
-    /// Reads the user's profiles again and starts listening with what is in use now.
+    /// Reads the downloaded and the user's profiles again and starts listening with what is in use now.
     /// `prepare` runs before the devices report themselves again, so what is connected now wins.
-    private func reloadProfiles(prepare: () -> Void = {}) {
+    func reloadProfiles(prepare: () -> Void = {}) {
         let now = Date()
         save(at: now, everything: true)
-        var bundled = bundled, user = Self.load(userProfiles)
+        var bundled = bundled, downloaded = downloads.load(), user = Self.load(userProfiles)
         #if DEBUG
         bundled.removeAll { hidden.contains("bundled:" + $0.id) }
+        downloaded.removeAll { hidden.contains("downloaded:" + $0.id) }
         user.removeAll { hidden.contains("user:" + $0.id) }
         #endif
-        library = ProfileLibrary(bundled: bundled, user: user)
+        library = ProfileLibrary(bundled: bundled, downloaded: downloaded, user: user)
         profiles = library.active(choices: list.settings.profileChoices)
         list = list.reloaded(profiles: profiles) { [store] in store.load(profileID: $0) }
         for session in list.sessions where onDisk[session.id] == nil { onDisk[session.id] = (session.state.saved, now) }
         conflicts = library.conflicts
+        ownProfiles = library.user
         undecided = library.undecided(choices: list.settings.profileChoices)
         prepare()
 
@@ -289,7 +301,7 @@ final class AppModel: ObservableObject {
                 return match?.vendorID == vendorID && match?.productID == productID
             }.map { "\(source):\($0.id)" }
         }
-        hidden = on ? Set(ids("bundled", bundled) + ids("user", Self.load(userProfiles))) : []
+        hidden = on ? Set(ids("bundled", bundled) + ids("downloaded", downloads.load()) + ids("user", Self.load(userProfiles))) : []
         reloadProfiles()
     }
     #endif
