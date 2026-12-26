@@ -153,6 +153,13 @@ The build copies `profiles/` into the app.
 `HIDPolicy.mayOpen` allows. Opening the AJ179 vendor interface needs no Input
 Monitoring permission (macOS 26). Do not request it.
 
+macOS never forgets a report callback of an `IOHIDDevice`, even after registering nil. So
+`ReportListener` points it to an object that lives as long as the device. Never point it to
+something that can be released earlier.
+
+Use `Message.show` instead of `NSAlert`: it centers the logo and text, which macOS 26 puts on
+the left. Open it from the run loop, not from the main queue, or Bluetooth has to wait.
+
 `DeviceList` sends a low battery notice once per device, and again only after its
 level has been above the threshold. `AppModel.notices` publishes the notices and
 `NotificationService` shows them. macOS is asked for permission when the first

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import os
 import Sparkle
 
 /// Updates the app with Sparkle. New device profiles come through `UpdateService` instead.
@@ -15,8 +16,8 @@ final class AppUpdater: NSObject, ObservableObject {
         }
     }
 
-    private var controller: SPUStandardUpdaterController?
-    private var updater: SPUUpdater? { controller?.updater }
+    private var updater: SPUUpdater?
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Periphy", category: "updates")
 
     /// Debug builds stay as they are, and without the project's key no update could be trusted.
     let isAvailable: Bool = {
@@ -29,12 +30,19 @@ final class AppUpdater: NSObject, ObservableObject {
 
     /// Sparkle asks at the second launch whether to check on its own.
     func start() {
-        guard isAvailable, controller == nil else { return }
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
-        self.controller = controller
-        controller.updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        guard isAvailable, updater == nil else { return }
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main,
+                                 userDriver: UpdateWindows(hostBundle: .main, delegate: self), delegate: nil)
+        do {
+            try updater.start()
+        } catch {
+            logger.error("Updates are off: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        self.updater = updater
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
         // Also changes when the user answers Sparkle's question.
-        controller.updater.publisher(for: \.automaticallyChecksForUpdates).removeDuplicates().assign(to: &$checksAutomatically)
+        updater.publisher(for: \.automaticallyChecksForUpdates).removeDuplicates().assign(to: &$checksAutomatically)
     }
 
     /// Looks for an update now, or shows the one that was found.
@@ -61,5 +69,41 @@ extension AppUpdater: SPUStandardUserDriverDelegate {
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
         MainActor.assumeIsolated { foundVersion = nil }
+    }
+}
+
+/// Sparkle's own windows, but with Periphy's centered message when there is no update to show.
+private final class UpdateWindows: SPUStandardUserDriver {
+    private var isInstalling = false
+
+    override func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        tell(error.localizedDescription, error, then: acknowledgement)
+    }
+
+    override func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        tell(isInstalling ? "Could not update Periphy" : "Could not check for updates", error, then: acknowledgement)
+    }
+
+    override func showDownloadInitiated(cancellation: @escaping () -> Void) {
+        isInstalling = true
+        super.showDownloadInitiated(cancellation: cancellation)
+    }
+
+    override func dismissUpdateInstallation() {
+        isInstalling = false
+        super.dismissUpdateInstallation()
+    }
+
+    private func tell(_ title: String, _ error: any Error, then acknowledgement: @escaping () -> Void) {
+        // Closes "Checking for updates…" and the progress.
+        dismissUpdateInstallation()
+        let suggestion = (error as NSError).localizedRecoverySuggestion
+        // Not on the main queue, or Bluetooth would wait until the window is closed.
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                Message.show(title, suggestion ?? error.localizedDescription)
+                acknowledgement()
+            }
+        }
     }
 }

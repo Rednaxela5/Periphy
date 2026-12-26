@@ -48,16 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func askForProfile() {
         guard !isAsking, let conflict = model.undecided.first else { return }
         isAsking = true
-        let alert = NSAlert()
-        alert.messageText = "Two profiles for “\(conflict.name)”"
-        alert.informativeText = "Periphy has an official profile for this device, and there is one of your own. "
-            + "Which one should it use? You can change this in the settings."
-        alert.addButton(withTitle: "Use Official")
-        alert.addButton(withTitle: "Use My Own")
-        NSApp.activate(ignoringOtherApps: true)
-        let answer = alert.runModal()
+        let answer = Message.show(
+            "Two profiles for “\(conflict.name)”",
+            "Periphy has an official profile for this device, and there is one of your own. "
+                + "Which one should it use? You can change this in the settings.",
+            buttons: ["Use Official", "Use My Own"], escapeWorks: false)
         isAsking = false
-        model.choose(answer == .alertSecondButtonReturn ? .user : .bundled, for: conflict)
+        model.choose(answer == 1 ? .user : .bundled, for: conflict)
     }
 
     /// macOS 26 adds an icon to items with a standard action, such as `openSettings` or `terminate`.

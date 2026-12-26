@@ -136,11 +136,7 @@ final class UpdateService: ObservableObject {
             // An alert opened in a task would hold up Bluetooth, which waits for the main queue.
             RunLoop.main.perform {
                 MainActor.assumeIsolated {
-                    let alert = NSAlert()
-                    alert.messageText = title
-                    alert.informativeText = text
-                    NSApp.activate(ignoringOtherApps: true)
-                    alert.runModal()
+                    _ = Message.show(title, text)
                 }
             }
         }

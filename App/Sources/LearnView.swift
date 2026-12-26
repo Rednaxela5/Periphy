@@ -7,9 +7,6 @@ struct LearnView: View {
     let share: (Profile) -> Void
     let close: () -> Void
 
-    @State private var asksToReplace = false
-    @State private var rivalNames = ""
-
     var body: some View {
         VStack(spacing: 0) {
             header.padding([.horizontal, .top], 24).padding(.bottom, 16)
@@ -20,12 +17,6 @@ struct LearnView: View {
             buttons.padding(16)
         }
         .frame(width: 520, height: 460)
-        .alert("Replace your profile?", isPresented: $asksToReplace) {
-            Button("Replace") { model.save() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("You already have a profile for this device: \(rivalNames). It will be moved to the Trash.")
-        }
     }
 
     private var header: some View {
@@ -257,9 +248,11 @@ struct LearnView: View {
             case .result:
                 Button("Try Again") { model.tryAgain() }
                 Button("Save") {
-                    let rivals = model.rivals()
-                    rivalNames = rivals.map(\.name).joined(separator: ", ")
-                    if rivals.isEmpty { model.save() } else { asksToReplace = true }
+                    let rivals = model.rivals().map(\.name).joined(separator: ", ")
+                    if rivals.isEmpty || Message.show(
+                        "Replace your profile?",
+                        "You already have a profile for this device: \(rivals). It will be moved to the Trash.",
+                        buttons: ["Replace", "Cancel"]) == 0 { model.save() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canSave)
