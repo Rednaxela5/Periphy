@@ -58,7 +58,7 @@ final class DeviceMatcherTests: XCTestCase {
     }
 
     func testTheManufacturerMustFitIfTheProfileNamesOne() throws {
-        let profiles = try loadAll(Folders.profiles)
+        let profiles = try knownProfiles()
         var device = DeviceDescription(connection: .receiver, vendorID: 0x057E, productID: 0x2009,
                                        usagePage: 1, usage: 4, name: "Pro Controller", manufacturer: "zikway ")
         XCTAssertEqual(ids(profiles, device), ["gamesir-nova-lite"])

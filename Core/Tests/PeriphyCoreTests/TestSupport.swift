@@ -16,8 +16,16 @@ func loadAll(_ folder: URL, file: StaticString = #filePath, line: UInt = #line) 
     return result.profiles
 }
 
+/// Three published profiles. Tests use these instead of the whole folder, which grows with every new device.
+func knownProfiles() throws -> [Profile] {
+    let ids = ["ajazz-aj179-v2-max", "gamesir-nova-2-lite", "gamesir-nova-lite"]
+    let found = try loadAll(Folders.profiles).filter { ids.contains($0.id) }
+    XCTAssertEqual(found.map(\.id), ids)
+    return found
+}
+
 func aj179() throws -> Profile {
-    try XCTUnwrap(loadAll(Folders.profiles).first { $0.id == "ajazz-aj179-v2-max" })
+    try knownProfiles()[0]
 }
 
 func bytes(_ text: String) -> [UInt8] {

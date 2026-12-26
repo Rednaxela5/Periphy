@@ -52,7 +52,7 @@ final class UnknownReceiverTests: XCTestCase {
             item(0x1234, 0x0001, [(1, 5)], "Gamepad", location: 2),
             item(0x1234, 0x0001, [(0xFF00, 1)], "Gamepad", location: 2),
         ]
-        XCTAssertEqual(UnknownReceiver.find(in: others, profiles: try loadAll(Folders.profiles)), [])
+        XCTAssertEqual(UnknownReceiver.find(in: others, profiles: try knownProfiles()), [])
     }
 
     func testTwoReceiversAndTypes() {

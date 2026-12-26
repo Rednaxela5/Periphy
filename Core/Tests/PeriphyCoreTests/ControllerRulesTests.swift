@@ -19,7 +19,7 @@ final class ControllerRulesTests: XCTestCase {
     }
 
     private func rules(_ readings: [ControllerReading], _ gamepads: [Gamepad]) throws -> [Controller] {
-        ControllerRules(profiles: try loadAll(Folders.profiles)).controllers(readings: readings, gamepads: gamepads)
+        ControllerRules(profiles: try knownProfiles()).controllers(readings: readings, gamepads: gamepads)
     }
 
     // MARK: Real setups
@@ -138,7 +138,7 @@ final class ControllerRulesTests: XCTestCase {
     // MARK: In the device list
 
     func testText() throws {
-        var list = DeviceList(profiles: try loadAll(Folders.profiles))
+        var list = DeviceList(profiles: try knownProfiles())
         let start = Date(timeIntervalSince1970: 1_000_000)
         _ = list.setControllers(readings: [pink, reading("Wireless Controller", "DualShock 4"),
                                            reading("Pad", "Xbox One", 60)], gamepads: [playStation], at: start)

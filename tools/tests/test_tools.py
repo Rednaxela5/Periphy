@@ -139,7 +139,7 @@ class Index(unittest.TestCase):
         import hashlib
         index = json.loads(build_index.build(ROOT / "profiles", VALIDATOR))
         self.assertEqual(index["schema"], 1)
-        entry = index["profiles"][0]
+        entry = next(entry for entry in index["profiles"] if entry["id"] == AJ179["id"])
         data = (ROOT / "profiles/ajazz/ajazz-aj179-v2-max.json").read_bytes()
         self.assertEqual(entry, {"file": "ajazz/ajazz-aj179-v2-max.json", "id": "ajazz-aj179-v2-max", "schema": 1,
                                  "sha256": hashlib.sha256(data).hexdigest()})
@@ -227,7 +227,8 @@ class WholeRun(unittest.TestCase):
         self.origin, self.work = self.folder / "origin.git", self.folder / "work"
         self.git(self.folder, "init", "--quiet", "--bare", "-b", "main", str(self.origin))
         self.git(self.folder, "clone", "--quiet", str(self.origin), str(self.work))
-        shutil.copytree(ROOT / "profiles", self.work / "profiles")
+        # Not the whole folder: it grows, and may one day hold a device like the ones made up here.
+        shutil.copytree(ROOT / "profiles/ajazz", self.work / "profiles/ajazz")
         self.git(self.work, "add", ".")
         self.git(self.work, "-c", "user.name=m", "-c", "user.email=m@example.com", "commit", "--quiet", "-m", "start")
         self.git(self.work, "push", "--quiet", "origin", "HEAD:main")

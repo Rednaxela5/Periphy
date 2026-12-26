@@ -7,7 +7,7 @@ final class DeviceListTests: XCTestCase {
     private var list: DeviceList!
 
     override func setUpWithError() throws {
-        list = DeviceList(profiles: try loadAll(Folders.profiles))
+        list = DeviceList(profiles: try knownProfiles())
     }
 
     /// Returns the low battery notices.

@@ -31,7 +31,7 @@ final class ProfileLibraryTests: XCTestCase {
 
     func testAConflictIsAskedOnce() throws {
         for id in ["ajazz-aj179-v2-max", "my-mouse"] {
-            let library = ProfileLibrary(bundled: try loadAll(Folders.profiles), user: [try mine(id)])
+            let library = ProfileLibrary(bundled: try knownProfiles(), user: [try mine(id)])
             XCTAssertEqual(library.conflicts.map(\.officialIDs), [["ajazz-aj179-v2-max"]])
             XCTAssertEqual(library.undecided(choices: [:]).map(\.id), [id])
             XCTAssertEqual(library.active(choices: [:]).count, 3)

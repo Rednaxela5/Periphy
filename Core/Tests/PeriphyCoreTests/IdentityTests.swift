@@ -12,7 +12,7 @@ final class IdentityTests: XCTestCase {
 
     /// A new launch with these settings.
     private func restart(_ settings: AppSettings) throws {
-        list = DeviceList(profiles: try loadAll(Folders.profiles), settings: settings)
+        list = DeviceList(profiles: try knownProfiles(), settings: settings)
     }
 
     @discardableResult

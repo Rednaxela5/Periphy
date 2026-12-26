@@ -117,7 +117,7 @@ final class ProfileShareTests: XCTestCase {
     }
 
     func testAKnownDeviceIsConfirmed() throws {
-        let known = try loadAll(Folders.profiles)
+        let known = try knownProfiles()
         let share = try share(try aj179(), name: "ajazz aj179 v2 max", notes: "Fine", published: known)
         XCTAssertEqual(share.published?.id, "ajazz-aj179-v2-max")
         let link = try XCTUnwrap(share.confirmLink(repository: "Owner/Repo"))

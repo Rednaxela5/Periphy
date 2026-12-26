@@ -19,7 +19,7 @@ final class ProfileLoaderTests: XCTestCase {
     }
 
     func testLoadsTheControllerProfiles() throws {
-        let profiles = try loadAll(Folders.profiles).filter { $0.type == .controller }
+        let profiles = try knownProfiles().filter { $0.type == .controller }
         XCTAssertEqual(profiles.map(\.id), ["gamesir-nova-2-lite", "gamesir-nova-lite"])
         for profile in profiles {
             let receiver = try XCTUnwrap(profile.connections.receiver)
