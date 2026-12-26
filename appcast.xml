@@ -1,0 +1,32 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Periphy</title>
+        <sparkle:bundleIdentifier>io.github.rednaxela5.periphy</sparkle:bundleIdentifier>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Sat, 26 Dec 2026 06:34:00 +0000</pubDate>
+            <link>https://github.com/Rednaxela5/Periphy</link>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[The first release.
+
+- Shows the battery of your wireless mouse in the menu bar, and every other device in the menu
+- Reads any Bluetooth device with the standard battery service, without setup
+- Reads 2.4GHz receivers through device profiles, starting with the AJAZZ AJ179 V2 MAX
+- Shows the battery of game controllers over Bluetooth
+- Tells you when a battery is low, and when a device may be fully charged
+- Learns the battery messages of a receiver it does not know yet, step by step
+- Shares a learned profile through GitHub or email, after showing you everything in it
+- Gets new device profiles once a day
+- Updates itself, if you want it to
+]]></description>
+            <enclosure url="https://github.com/Rednaxela5/Periphy/releases/download/v0.1.0/Periphy-0.1.0.dmg" length="4334084" type="application/octet-stream" sparkle:edSignature="CCSOrB5W9REK+dAtw8mA+W7LiJDjQQwxq/8KaSudSRkxOQk5CN/xjNYj5Ny5hOl45DWwY/CRtYcnNYlsAhFmAA=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: Vnq4tgVlnQy7ZygFSzR0FHxFVPp+l5F3RL4uTTUk6IS291TZ2yvAhgkqnbWzDb4ezPxoZet6ABSSq0CAUU+DAw==
+length: 1920
+-->
