@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "file": "ajazz/ajazz-aj179-v2-max.json",
+      "id": "ajazz-aj179-v2-max",
+      "schema": 1,
+      "sha256": "ab88a74515031e327fc15f164f61696c9c506d68f3e5ad7bad365998bd2e44ec"
+    },
+    {
+      "file": "gamesir/gamesir-nova-2-lite.json",
+      "id": "gamesir-nova-2-lite",
+      "schema": 1,
+      "sha256": "6d6cf1567f6841637831f658f4a8da19a9351bae197476f1c1c1688035a0d1c3"
+    },
+    {
+      "file": "gamesir/gamesir-nova-lite.json",
+      "id": "gamesir-nova-lite",
+      "schema": 1,
+      "sha256": "7892d2540744337e48bca916e54ac493e2a6789af976ff10b84db756227d86cb"
+    }
+  ]
+}
