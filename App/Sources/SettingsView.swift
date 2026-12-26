@@ -6,6 +6,7 @@ import SwiftUI
 struct GeneralSettings: View {
     @ObservedObject var model: AppModel
     @ObservedObject var notifications: NotificationService
+    @ObservedObject var updater: AppUpdater
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
 
@@ -27,6 +28,11 @@ struct GeneralSettings: View {
                 }
                 Toggle("Show the percentage next to the ring",
                        isOn: Binding(get: { model.settings.showsText }, set: { model.setShowsText($0) }))
+            }
+            if updater.isAvailable {
+                Section("Updates") {
+                    Toggle("Check for app updates once a day", isOn: $updater.checksAutomatically)
+                }
             }
             if notifications.isDenied {
                 Section("Notifications") {

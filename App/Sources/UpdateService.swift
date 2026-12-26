@@ -6,6 +6,8 @@ import PeriphyCore
 enum Project {
     static let repository = "Rednaxela5/Periphy"
     static let email = "alexandersporlares@gmail.com"
+    static let page = URL(string: "https://github.com/\(repository)")!
+    static let donations = URL(string: "https://github.com/sponsors/Rednaxela5")!
     static let profiles = URL(string: "https://raw.githubusercontent.com/\(repository)/main/profiles/")!
 }
 
@@ -170,6 +172,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 
 enum AppVersion {
     static var app: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown" }
+
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown" }
 
     /// Such as "26.1".
     static var system: String {

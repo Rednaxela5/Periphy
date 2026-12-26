@@ -9,12 +9,15 @@ final class SettingsWindow {
 
     private let model: AppModel
     private let notifications: NotificationService
+    private let updater: AppUpdater
     private let share: (Profile) -> Void
     private var window: NSWindow?
 
-    init(model: AppModel, notifications: NotificationService, share: @escaping (Profile) -> Void) {
+    init(model: AppModel, notifications: NotificationService, updater: AppUpdater,
+         share: @escaping (Profile) -> Void) {
         self.model = model
         self.notifications = notifications
+        self.updater = updater
         self.share = share
     }
 
@@ -28,7 +31,7 @@ final class SettingsWindow {
     private func makeWindow() -> NSWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
-        tabs.addTabViewItem(tab("General", "gearshape", GeneralSettings(model: model, notifications: notifications)))
+        tabs.addTabViewItem(tab("General", "gearshape", GeneralSettings(model: model, notifications: notifications, updater: updater)))
         tabs.addTabViewItem(tab("Devices", "computermouse", DeviceSettings(model: model, share: share)))
         // The title follows the tab, as in other Mac apps.
         let window = NSWindow(contentViewController: tabs)

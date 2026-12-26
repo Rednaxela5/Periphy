@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build_index
 import check_profiles as checker
+import release
 import submission
 
 ROOT = checker.ROOT
@@ -137,7 +138,7 @@ class Checks(unittest.TestCase):
 class Index(unittest.TestCase):
     def test_index(self):
         import hashlib
-        index = json.loads(build_index.build(ROOT / "profiles", VALIDATOR))
+        index = json.loads(build_index.build(ROOT / "profiles", VALIDATOR)[0])
         self.assertEqual(index["schema"], 1)
         entry = next(entry for entry in index["profiles"] if entry["id"] == AJ179["id"])
         data = (ROOT / "profiles/ajazz/ajazz-aj179-v2-max.json").read_bytes()
@@ -151,6 +152,107 @@ class Index(unittest.TestCase):
             (folder / "x").mkdir()
             (folder / "x/a.json").write_text("{}")
             self.assertRaises(ValueError, build_index.build, folder, VALIDATOR)
+
+
+class DeviceTable(unittest.TestCase):
+    README = f"before\n{build_index.START}\nold\n{build_index.END}\nafter\n"
+
+    def test_the_readme_is_up_to_date(self):
+        _, profiles = build_index.build(ROOT / "profiles", VALIDATOR)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        # GitHub adds rows for new profiles later, so only the markers and columns must be right.
+        self.assertIn(build_index.table([]), build_index.with_table(readme, profiles))
+
+    def test_only_the_table_changes(self):
+        text = build_index.with_table(self.README, [new_mouse()])
+        self.assertTrue(text.startswith("before\n") and text.endswith("\nafter\n"))
+        self.assertNotIn("old", text)
+        self.assertIn("| Example Mouse | Mouse | Battery | Battery | Charging | Made with the tutorial, not checked yet |", text)
+        self.assertEqual(build_index.with_table(text, [new_mouse()]), text)
+
+    def test_names_are_only_text(self):
+        name = "A | B <img src=x>\n[c](http://d) `e` @someone " + build_index.END
+        text = build_index.with_table(self.README, [new_mouse(name=name)])
+        row = text.split(build_index.START)[1].split(build_index.END)[0].strip().splitlines()[-1]
+        self.assertEqual(row.count("|"), 7)
+        for part in ("<", "[", "`", "@", "http:"):
+            self.assertNotIn(part, row)
+        self.assertEqual(build_index.with_table(text, [new_mouse(name=name)]), text)
+
+    def test_missing_markers(self):
+        for readme in ("nothing", self.README + build_index.END, build_index.END + build_index.START):
+            with self.assertRaises(ValueError):
+                build_index.with_table(readme, [])
+
+
+class Release(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "App").mkdir()
+        self.write()
+
+    def write(self, version="0.2.0", build="2", heading="## 0.2.0 (2027-01-31)", body="- Something new"):
+        (self.root / "App/project.yml").write_text(f"    # MARKETING_VERSION is here\n    MARKETING_VERSION: {version}\n"
+                                                   f"    CURRENT_PROJECT_VERSION: {build}\n")
+        (self.root / "CHANGELOG.md").write_text(f"# Changelog\n\n{heading}\n\n{body}\n\n## 0.1.0 (2027-01-01)\n\n- First\n")
+
+    def appcast(self, *updates, signature='sparkle:edSignature="abc"', end="<!-- sparkle-signatures:\nedSignature: x\n-->"):
+        items = "".join(f"<item><sparkle:version>{build}</sparkle:version>"
+                        f"<sparkle:shortVersionString>{version}</sparkle:shortVersionString>"
+                        f'<enclosure url="https://example.com/v{version}/Periphy-{version}.dmg" {signature}/></item>'
+                        for build, version in updates)
+        path = self.root / "appcast.xml"
+        path.write_text('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
+                        f"{items}</channel></rss>{end}")
+        return path
+
+    def fails(self, text, *arguments):
+        with self.assertRaisesRegex(ValueError, text):
+            release.check(*arguments, root=self.root)
+
+    def test_a_good_release(self):
+        self.assertEqual(release.check("v0.2.0", root=self.root), "Periphy 0.2.0, build 2")
+        self.assertEqual(release.notes("0.2.0", self.root), "- Something new\n")
+        self.assertEqual(release.notes("0.1.0", self.root), "- First\n")
+        self.appcast((1, "0.1.0"))
+        release.check("v0.2.0", root=self.root)
+        # Running a stopped release again is fine.
+        self.appcast((1, "0.1.0"), (2, "0.2.0"))
+        release.check("v0.2.0", root=self.root)
+
+    def test_tag_and_numbers(self):
+        self.fails("tag", "v0.2.1")
+        self.fails("tag", "0.2.0")
+        for version in ("0.2", "v0.2.0", "0.2.0-beta", "0.02.0"):
+            self.write(version=version)
+            self.fails("must look like")
+        for build in ("0", "2.1", "two"):
+            self.write(build=build)
+            self.fails("build number")
+
+    def test_the_build_number_must_rise(self):
+        self.appcast((2, "0.1.0"))
+        self.fails("higher than 2")
+        self.appcast((1, "0.2.0"))
+        self.fails("released already")
+
+    def test_notes(self):
+        self.write(heading="## 0.2.0 (unreleased)")
+        self.fails("unreleased")
+        self.write(body="")
+        self.fails("empty")
+        self.write(heading="## 0.2.01")
+        self.fails("no section")
+
+    def test_the_finished_list(self):
+        self.assertIn("signed", release.check_appcast(self.appcast((2, "0.2.0")), self.root))
+        for path, text in ((lambda: self.appcast((1, "0.1.0")), "does not offer"),
+                           (lambda: self.appcast((2, "0.2.0"), signature=""), "download is not signed"),
+                           (lambda: self.appcast((2, "0.2.0"), end=""), "list itself")):
+            with self.assertRaisesRegex(ValueError, text):
+                release.check_appcast(path(), self.root)
 
 
 class Texts(unittest.TestCase):

@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindow?
     private var learn: LearnWindow?
     private var updates: UpdateService?
+    private let appUpdater = AppUpdater()
+    private let about = AboutWindow()
     private var statusItem: StatusItemController?
     private var subscriptions: Set<AnyCancellable> = []
     private var isAsking = false
@@ -25,16 +27,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let shareWindow = ShareWindow(app: model)
         let share: (Profile) -> Void = { shareWindow.show($0) }
-        settings = SettingsWindow(model: model, notifications: notifications, share: share)
+        settings = SettingsWindow(model: model, notifications: notifications, updater: appUpdater, share: share)
         let learn = LearnWindow(app: model, share: share)
         let updates = UpdateService(store: model.downloads) { [model] in model.reloadProfiles() }
         self.updates = updates
         self.learn = learn
-        statusItem = StatusItemController(model: model, updates: updates, settingsItem: settingsItem()) { learn.show($0) }
+        statusItem = StatusItemController(model: model, updates: updates, appUpdater: appUpdater, aboutItem: aboutItem(),
+                                          settingsItem: settingsItem()) { learn.show($0) }
         NSApp.mainMenu = SettingsWindow.mainMenu(settings: settingsItem())
         model.notices.sink { [weak self] in self?.notifications.show($0) }.store(in: &subscriptions)
         model.start()
         updates.start()
+        appUpdater.start()
         // After the current change is done, because the answer changes the model again. Not on the main
         // queue: Bluetooth uses it too, and would wait until the question is answered.
         model.$undecided.receive(on: RunLoop.main).sink { [weak self] _ in self?.askForProfile() }.store(in: &subscriptions)
@@ -56,13 +60,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.choose(answer == .alertSecondButtonReturn ? .user : .bundled, for: conflict)
     }
 
+    /// macOS 26 adds an icon to items with a standard action, such as `openSettings` or `terminate`.
+    /// The other items have none, so these use names of their own.
     private func settingsItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let item = NSMenuItem(title: "Settings…", action: #selector(showPeriphySettings), keyEquivalent: ",")
         item.target = self
         return item
     }
 
-    @objc private func openSettings() {
+    private func aboutItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "About Periphy", action: #selector(openAbout), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func openAbout() {
+        about.show()
+    }
+
+    @objc private func showPeriphySettings() {
         settings?.show()
     }
 

@@ -21,7 +21,7 @@ xcodebuild -project Periphy.xcodeproj -scheme Periphy -configuration Debug \
     -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build -quiet CODE_SIGNING_ALLOWED=NO build
 
 echo "Signing"
-codesign --force --deep --sign - "$app"
+../scripts/sign-app.sh "$app"
 
 if pkill -x -U "$(id -u)" Periphy; then
     echo "Quitting the running copy"

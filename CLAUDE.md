@@ -17,9 +17,9 @@ logic. It holds the confirmed IDs, message formats, quirks and decisions.
 | `App/` | The menu bar app: UI, HID, Bluetooth and GameController access. Built with XcodeGen from `App/project.yml`. |
 | `profiles/` | `<brand>/<id>.json` per supported device, and `index.json`, which GitHub writes. |
 | `schema/` | JSON Schema for profiles. |
-| `tools/` | Profile checker, index builder, handling of submitted profiles. |
-| `scripts/` | Build scripts: `run.sh` builds, signs and opens the app. |
-| `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`. |
+| `tools/` | Profile checker, index and device table builder, handling of submitted profiles, release checks. |
+| `scripts/` | Build scripts: `run.sh` builds, signs and opens the app, `build-release.sh` makes the disk image, `make-icon.swift` draws the icon. |
+| `docs/` | `PROJECT_FACTS.md`, `PROTOCOLS.md`, `CONTRIBUTING.md`, `RELEASING.md`. |
 | `reference/python/` | Working Python prototype. Do not modify. |
 | `.github/` | Issue forms and workflows. |
 
@@ -69,7 +69,7 @@ Agreed differences for game controllers (`ControllerRules`):
 7. No emoji in the UI. Use SF Symbols.
 8. The menu bar icon is a template image, so it follows light and dark mode.
 9. Never copy code from GPL projects. Ported MIT code needs its copyright notice
-   in `THIRD_PARTY_NOTICES`.
+   in `THIRD_PARTY_NOTICES.md`, which the About window shows.
 
 ## AJAZZ AJ179 V2 MAX
 
@@ -215,9 +215,22 @@ GitHub automation (`.github/workflows/`):
   issue text in a `run` step. Paths and branches use only the number and the checked ID.
 - Never use `pull_request_target`. Pin actions to a commit, and libraries in
   `tools/requirements.lock`.
-- `publish-index.yml` commits `profiles/index.json` to `main` after profile changes, so pull
-  before pushing. Do not edit the index by hand.
+- `publish-index.yml` commits `profiles/index.json` and the device table in `README.md` to
+  `main` after profile changes, so pull before pushing. Do not edit either by hand.
 - `same_device` in `tools/check_profiles.py` mirrors `Profile.isForSameDevice`.
+
+Releases (steps and signing key in `docs/RELEASING.md`):
+
+- App updates use Sparkle (`AppUpdater`), pinned to a commit in `App/project.yml`. It is off in
+  Debug builds and without `SPARKLE_PUBLIC_KEY`. Device profiles do not use it.
+- `appcast.xml` and the disk image are both signed. Never edit `appcast.xml` by hand, and
+  never commit the private key.
+- An update found in the background only changes the menu item. Updates are never installed
+  without asking.
+- `CURRENT_PROJECT_VERSION` must rise with every release. `tools/release.py` checks that, the
+  tag and `CHANGELOG.md`.
+- `sign-app.sh` signs Sparkle's helpers one by one. Never use `codesign --deep` to sign.
+- In `release.yml` the job that builds has no key, and the job with the key builds nothing.
 
 Files the app writes: `~/Library/Logs/Periphy/reports.log` (raw reports, 1 MB,
 one old file), and in `~/Library/Application Support/Periphy/`
@@ -225,7 +238,7 @@ one old file), and in `~/Library/Application Support/Periphy/`
 `settings-damaged.json`). Learned profiles are in `profiles/<id>.json` there,
 downloaded ones in `downloaded-profiles/`.
 
-`App/*.xcodeproj` is generated and not committed. Edit `App/project.yml` instead.
+`App/*.xcodeproj` and `App/Generated/` are generated and not committed. Edit `App/project.yml` instead.
 
 ## Workflow
 

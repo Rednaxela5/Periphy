@@ -6,24 +6,51 @@ options:
 packages:
   PeriphyCore:
     path: ../Core
+  # App updates, version 2.11.1. The commit pins the checksum of the download as well.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    revision: 7653e0fd5fedeac1951de8059ca891396f8b808c
 targets:
   Periphy:
     type: application
     platform: macOS
     sources:
       - Sources
+      - Assets.xcassets
       # Copied into the app as Resources/profiles.
       - path: ../profiles
         type: folder
         buildPhase: resources
+      # Shown under About Periphy > Acknowledgements.
+      - path: ../THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     dependencies:
       - package: PeriphyCore
+      - package: Sparkle
     scheme: {}
+    # Merged with the INFOPLIST_KEY_ settings below. XcodeGen writes the file.
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SUFeedURL: https://raw.githubusercontent.com/Rednaxela5/Periphy/main/appcast.xml
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        # The update list and the download must both be signed with the project's key.
+        SURequireSignedFeed: true
+        SUVerifyUpdateBeforeExtraction: true
+        # Updates are never installed without asking, and nothing about the Mac is sent.
+        SUAllowsAutomaticUpdates: false
+        SUEnableSystemProfiling: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.rednaxela5.periphy
+        # See docs/RELEASING.md. Raise both for every release: Sparkle compares the build number.
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
+        # The public half of the signing key. Without it the app cannot update itself.
+        SPARKLE_PUBLIC_KEY: "pvbm3ffLV2p3iQ580gZQoSneefmJkXIh1fRsYn2gcPo="
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSUIElement: YES

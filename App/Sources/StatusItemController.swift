@@ -29,32 +29,38 @@ final class StatusItemController: NSObject {
 
     private let updates: UpdateService
     private let updateRow = NSMenuItem(title: "", action: #selector(checkForDevices), keyEquivalent: "")
+    private let appUpdater: AppUpdater
+    private let appUpdateRow = NSMenuItem(title: "", action: #selector(checkForAppUpdate), keyEquivalent: "")
 
     #if DEBUG
     private let demo: DemoMode
     #endif
 
-    init(model: AppModel, updates: UpdateService, settingsItem: NSMenuItem, onLearn: @escaping (UnknownReceiver) -> Void) {
+    init(model: AppModel, updates: UpdateService, appUpdater: AppUpdater, aboutItem: NSMenuItem,
+         settingsItem: NSMenuItem, onLearn: @escaping (UnknownReceiver) -> Void) {
         self.model = model
         self.updates = updates
+        self.appUpdater = appUpdater
         self.onLearn = onLearn
         #if DEBUG
         demo = DemoMode(model: model)
         #endif
         super.init()
 
-        let quit = NSMenuItem(title: "Quit Periphy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Periphy", action: #selector(quitPeriphy), keyEquivalent: "q")
         let header = InfoRow(.heading)
         header.show("Devices")
         menu.items = [header, .separator(), inputMonitoringRow, inputMonitoringNote, bluetoothRow, bluetoothNote, accessSeparator,
                       updateRow, logRow, .separator()]
         inputMonitoringNote.show("macOS needs your OK before Periphy can read the dongle.")
         bluetoothNote.show("macOS needs your OK before Periphy can read Bluetooth devices.")
-        for row in [inputMonitoringRow, bluetoothRow, logRow, updateRow] { row.target = self }
+        for row in [inputMonitoringRow, bluetoothRow, logRow, updateRow, appUpdateRow, quit] { row.target = self }
         #if DEBUG
         menu.addItem(demo.menuItem)
         menu.addItem(.separator())
         #endif
+        menu.addItem(aboutItem)
+        menu.addItem(appUpdateRow)
         menu.addItem(settingsItem)
         menu.addItem(quit)
         statusItem.menu = menu
@@ -63,6 +69,9 @@ final class StatusItemController: NSObject {
         model.$status.sink { [weak self] status in self?.show(status) }.store(in: &subscriptions)
         updates.$isChecking.sink { [weak self] isChecking in
             self?.updateRow.title = isChecking ? "Checking for New Devices…" : "Check for New Devices"
+        }.store(in: &subscriptions)
+        appUpdater.$foundVersion.sink { [weak self] version in
+            self?.appUpdateRow.title = version.map { "Update to Periphy \($0)…" } ?? "Check for Updates…"
         }.store(in: &subscriptions)
         model.$unknownReceivers.sink { [weak self] in self?.show($0) }.store(in: &subscriptions)
         model.$inputMonitoringDenied.combineLatest(model.$bluetoothDenied).sink { [weak self] input, bluetooth in
@@ -84,6 +93,15 @@ final class StatusItemController: NSObject {
 
     @objc private func checkForDevices() {
         updates.checkAndTell()
+    }
+
+    @objc private func checkForAppUpdate() {
+        appUpdater.check()
+    }
+
+    /// Not `terminate` itself, or macOS 26 gives the item an icon that the others do not have.
+    @objc private func quitPeriphy() {
+        NSApp.terminate(nil)
     }
 
     @objc private func openReportLog() {
@@ -169,6 +187,7 @@ extension StatusItemController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         // There is no log until the first report arrives.
         if item === logRow { return model.hasReportLog }
+        if item === appUpdateRow { return appUpdater.canCheck }
         return item !== updateRow || !updates.isChecking
     }
 }
