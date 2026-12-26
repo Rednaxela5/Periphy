@@ -1,21 +1,30 @@
+<div align="center">
+
 <img src="docs/images/icon.png" width="128" alt="Periphy's icon: a battery ring around a P that ends in an arrow, on green">
 
-# Periphy
+<h1>Periphy</h1>
 
 **Periphy (puh-RIF-ee), rhymes with spiffy**
 
-A free, open-source macOS menu bar app that shows the battery level of your wireless
-mouse, keyboard, headset and game controller.
+A free, open-source macOS menu bar app that shows the battery level<br>of your wireless mouse, keyboard, headset and game controller.
+
+<a href="https://github.com/sponsors/Rednaxela5"><img src="docs/images/sponsor.svg" height="40" alt="Sponsor Periphy on GitHub Sponsors"></a>
+
+[Install](#install) · [Supported devices](#supported-devices) · [Privacy](#privacy) · [Contribute a device](#contribute-a-device)
+
+<!-- Screenshot: put docs/images/screenshot.png in place, then replace the next line with
+<img src="docs/images/screenshot.png" width="600" alt="The Periphy menu with the battery of a mouse and a game controller"> -->
+*Screenshot coming soon.*
+
+</div>
+
+## What it does
 
 - A ring in the menu bar shows the level at a glance. The menu lists every device.
 - Bluetooth devices with the standard battery service work without setup.
 - 2.4GHz receivers work through small profiles that anyone can contribute.
 - Receiver not known yet? "Learn this device…" finds its battery messages with you, step by step.
 - It tells you when a battery is low, and when a device may be fully charged.
-
-<!-- Screenshot: put docs/images/screenshot.png in place, then replace the next line with
-![The Periphy menu with the battery of a mouse and a game controller](docs/images/screenshot.png) -->
-*Screenshot coming soon.*
 
 ## Supported devices
 
@@ -118,8 +127,10 @@ This builds the app, signs it for your Mac and opens it.
 
 ## Donate
 
-Periphy is free and stays free. If it saves you from an empty mouse, you can
-[support it on GitHub Sponsors](https://github.com/sponsors/Rednaxela5).
+Periphy is free and stays free. If it saves you from an empty mouse, you can support it on
+GitHub Sponsors.
+
+<a href="https://github.com/sponsors/Rednaxela5"><img src="docs/images/sponsor.svg" height="40" alt="Sponsor Periphy on GitHub Sponsors"></a>
 
 ## License
 
