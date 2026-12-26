@@ -1,0 +1,34 @@
+name: Confirm a device
+description: Say whether an existing profile works with your device.
+title: "Confirm: "
+labels: ["confirmation"]
+body:
+  - type: input
+    id: profile-id
+    attributes:
+      label: Profile ID
+      description: The file name in the profiles folder, without .json
+      placeholder: ajazz-aj179-v2-max
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Periphy and macOS version
+      placeholder: Periphy 0.1.0, macOS 26.1
+    validations:
+      required: true
+  - type: dropdown
+    id: works
+    attributes:
+      label: Does it work?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: If it does not work, what does Periphy show, and what is the real level?

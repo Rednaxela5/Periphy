@@ -1,0 +1,58 @@
+name: New device
+description: Share a profile for a device that Periphy does not know yet.
+title: "New device: "
+labels: ["new-device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for sharing. The easiest way is the **Share…** button in Periphy, which fills in this form.
+        Everything here is public. Please remove your own name or serial numbers if there are any.
+  - type: input
+    id: device-name
+    attributes:
+      label: Device name
+      placeholder: AJAZZ AJ179 V2 MAX
+    validations:
+      required: true
+  - type: input
+    id: device-type
+    attributes:
+      label: Type
+      description: Mouse, keyboard, headset, controller or other
+      placeholder: Mouse
+    validations:
+      required: true
+  - type: input
+    id: modes
+    attributes:
+      label: Modes
+      description: How the device can connect
+      placeholder: 2.4GHz, Bluetooth, cable
+    validations:
+      required: true
+  - type: textarea
+    id: profile
+    attributes:
+      label: Profile
+      description: The profile as JSON
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Periphy and macOS version
+      placeholder: Periphy 0.1.0, macOS 26.1
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that is special about the device, or that did not work
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: Test
+      options:
+        - label: I tested this profile with my own device, and the battery level looks right.
+          required: true
